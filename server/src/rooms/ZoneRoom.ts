@@ -15,6 +15,7 @@ import {
 } from "../config.js";
 import { OPPOSITE_EDGE, getZone, isValidEntry, type Edge, type ZoneDefinition } from "../zones.js";
 import { buildTileMap, isWalkableTile, type TileMap } from "../terrain.js";
+import { Animal, AnimalHerd } from "../animals.js";
 import type { BattleOptions, BattleResult } from "./BattleRoom.js";
 
 export const Player = schema(
@@ -41,6 +42,11 @@ export const ZoneState = schema(
     // View-tagged: a client receives only the players its StateView holds,
     // which the visibility pass below keeps to those within VIEW_RADIUS.
     players: t.map(Player).view(),
+    /**
+     * Not view-tagged: a zone has a handful of animals, so every client just
+     * receives all of them rather than running them through visibility.
+     */
+    animals: t.map(Animal),
     /** Everyone in this instance, not just those visible — the map no longer says. */
     population: t.number().default(0),
     zoneId: t.string().default(""),
@@ -94,6 +100,9 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
   private zone: ZoneDefinition = getZone(undefined);
   private terrain: TileMap = buildTileMap(this.zone);
 
+  /** The zone's wildlife — solid, so players and animals never share a tile. */
+  private herd!: AnimalHerd;
+
   /** Step and turn timing per player. */
   private motion = new Map<string, Motion>();
 
@@ -115,6 +124,9 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
     this.state.zoneTheme = this.zone.theme;
     this.state.width = this.zone.tiles.width;
     this.state.height = this.zone.tiles.height;
+
+    this.herd = new AnimalHerd(this.terrain, this.zone.theme, (tx, ty) => this.isPlayerAt(tx, ty));
+    for (const [id, animal] of this.herd.animals) this.state.animals.set(id, animal);
 
     this.onMessage("input", (client, message) => {
       this.heldInputs.set(client.sessionId, sanitizeInput(message));
@@ -204,7 +216,15 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
 
   /** Whether a player may stand on this tile. The client draws from the same map. */
   private isWalkable(tx: number, ty: number) {
-    return isWalkableTile(this.terrain, tx, ty);
+    return isWalkableTile(this.terrain, tx, ty) && !this.herd.animalAt(tx, ty);
+  }
+
+  /** Players hold the tile they're on, or — mid-step — the one they're stepping onto. */
+  private isPlayerAt(tx: number, ty: number) {
+    for (const player of this.state.players.values()) {
+      if (player.tx === tx && player.ty === ty) return true;
+    }
+    return false;
   }
 
   /**
@@ -439,6 +459,9 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
 
       this.stepPlayer(sessionId, player, now);
     });
+
+    // After players, so a tile a player just claimed this tick is already theirs.
+    this.herd.update(now);
   }
 }
 

@@ -19,6 +19,8 @@ const VIEW_H = canvas.height;
 // Each entry also carries its own 3D sprite, shadow, ring and name-tag label —
 // see ensureCharacterEntry3D / removeRenderedEntry.
 const rendered = new Map();
+// Animals the same way: server state in, a sprite + shadow per animal out.
+const renderedAnimals = new Map();
 
 // "roaming" → "awaiting" (challenge sent) | "challenged" (challenge received) → "battling".
 let mode = "roaming";
@@ -117,25 +119,10 @@ const SPRITE_THEME_FOLDERS = {
   shadow: "revelation",
 };
 const CHARACTER_SHEET_FOLDER = "genesis";
+// All wildlife species share one sheet (see art/animals.px.js), like the
+// characters. Which animals live in a zone, and where, is server state —
+// see server/src/animals.ts — so they can be solid.
 const ANIMAL_SHEET_FOLDER = "animals";
-// Which species roam a given zone's theme — all drawn from one shared sheet
-// (see art/animals.px.js), same idea as the shared character sheet. Animals
-// are dealt out round-robin, so a zone with three species gets a mixed herd.
-const THEME_ANIMALS = {
-  light: ["sheep", "deer", "rabbit"],
-  fire: ["camel", "goat", "rabbit"],
-  earth: ["dog", "horse", "chicken"],
-  spirit: ["goat", "deer", "wolf"],
-  water: ["sheep", "deer", "chicken"],
-  shadow: ["crow", "wolf"],
-};
-// Walking pace in world pixels/second (the player moves at ~145) and how many
-// animals each zone gets.
-const ANIMAL_SPEED = {
-  sheep: 14, camel: 18, goat: 20, dog: 30, crow: 22,
-  rabbit: 36, deer: 32, horse: 34, chicken: 24, wolf: 30,
-};
-const ANIMALS_PER_ZONE = 16;
 const SPRITE_BUNDLE_PROMISES = new Map();
 let characterSheetPromise = null;
 let animalSheetPromise = null;
@@ -173,8 +160,8 @@ function ensureSpriteBundle(themeKey) {
   if (!SPRITE_BUNDLE_PROMISES.has(themeKey)) {
     SPRITE_BUNDLE_PROMISES.set(
       themeKey,
-      Promise.all([loadSheet(folder, "ground"), loadSheet(folder, "objects"), loadCharacterSheet(), loadAnimalSheet()]).then(
-        ([ground, objects, characters, animals]) => ({ ground, objects, characters, animals }),
+      Promise.all([loadSheet(folder, "ground"), loadSheet(folder, "objects"), loadCharacterSheet()]).then(
+        ([ground, objects, characters]) => ({ ground, objects, characters }),
       ),
     );
   }
@@ -275,23 +262,6 @@ function makeShadowMesh(worldDiameter) {
   return mesh;
 }
 
-/** A small seeded PRNG so each zone's animals spawn in the same spots every load. */
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-function hashSeed(...parts) {
-  let h = 0;
-  for (const ch of parts.join("|")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return h;
-}
-
 function makeRingMesh(color) {
   const mat = new THREE.MeshBasicMaterial({ map: RING_TEXTURE, color, transparent: true, depthWrite: false });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(52, 30), mat);
@@ -317,12 +287,6 @@ function clearZoneScene() {
     if (obj.material) obj.material.dispose();
   });
   zoneScene.groundTexture.dispose();
-  // Animals swap between pose materials, so the group traversal above only
-  // saw whichever one each happened to be wearing.
-  for (const material of zoneScene.animalMaterials) {
-    material.map?.dispose();
-    material.dispose();
-  }
   for (const el of zoneScene.landmarkLabels) el.remove();
   zoneScene = null;
 }
@@ -340,7 +304,6 @@ function buildZoneScene(terrainData, bundle, themeKey) {
   const groundCtx = groundCanvas.getContext("2d");
 
   const waterTiles = [];
-  const walkableTiles = [];
   for (let ty = 0; ty < terrainData.height; ty++) {
     for (let tx = 0; tx < terrainData.width; tx++) {
       const kind = tileAt(tx, ty);
@@ -348,7 +311,6 @@ function buildZoneScene(terrainData, bundle, themeKey) {
       const frame = bundle.ground.frames[groundFrameName(kind, noise)]?.frame;
       if (frame) groundCtx.drawImage(bundle.ground.img, frame.x, frame.y, frame.w, frame.h, tx * size, ty * size, size, size);
       if (kind === "water") waterTiles.push({ tx, ty, x: tx * size, y: ty * size });
-      else if (config.terrain[kind]?.walkable) walkableTiles.push({ tx, ty, x: tx * size, y: ty * size });
     }
   }
 
@@ -411,156 +373,12 @@ function buildZoneScene(terrainData, bundle, themeKey) {
     }
   }
 
-  // Ambient wildlife — decorative only (see art/animals.px.js header). Each
-  // animal spawns at a seeded walkable tile, then alternately stands still
-  // and walks to a random nearby walkable spot (see stepAnimal); simulated
-  // locally per client rather than server-synced.
-  const speciesList = THEME_ANIMALS[themeKey] ?? THEME_ANIMALS.light;
-  const animalFrames = {};
-  const animalMaterials = [];
-  for (const id of speciesList) {
-    const frameOf = (name) => bundle.animals.frames[name]?.frame;
-    const idle = frameOf(id);
-    if (!idle) continue;
-    const pose = (name) => {
-      const material = billboardMaterial(bundle.animals.img, frameOf(name) ?? idle, bundle.animals.size);
-      animalMaterials.push(material);
-      return material;
-    };
-    animalFrames[id] = { idle: pose(id), walk1: pose(`${id}_walk1`), walk2: pose(`${id}_walk2`), w: idle.w, h: idle.h };
-  }
-  const availableSpecies = Object.keys(animalFrames);
-  const animals = [];
-  if (availableSpecies.length && walkableTiles.length) {
-    const rng = mulberry32(hashSeed(themeKey, String(terrainData.width), String(terrainData.height)));
-    const count = Math.min(walkableTiles.length, ANIMALS_PER_ZONE);
-    for (let i = 0; i < count; i++) {
-      const tile = walkableTiles[Math.floor(rng() * walkableTiles.length)];
-      const id = availableSpecies[i % availableSpecies.length];
-      const frames = animalFrames[id];
-
-      const shadow = makeShadowMesh(size * 0.55);
-      group.add(shadow);
-
-      const sprite = new THREE.Sprite(frames.idle);
-      sprite.scale.set(frames.w, frames.h, 1);
-      group.add(sprite);
-
-      const x = tile.x + size / 2;
-      const z = tile.y + size / 2;
-      animals.push({
-        sprite,
-        shadow,
-        frames,
-        x,
-        z,
-        anchorX: x,
-        anchorZ: z,
-        tx: x,
-        tz: z,
-        speed: (ANIMAL_SPEED[id] ?? 20) * (0.85 + rng() * 0.3),
-        state: "idle",
-        timer: rng() * 3,
-        facing: rng() < 0.5 ? -1 : 1,
-        walkClock: 0,
-        rng: mulberry32(Math.floor(rng() * 2 ** 31)),
-      });
-    }
-  }
-
   scene.add(group);
   scene.background = new THREE.Color(THEME_BACKGROUNDS[themeKey] ?? THEME_BACKGROUNDS.light);
   scene.fog = new THREE.Fog(scene.background.getHex(), 420, 1500);
   sunLight.target.position.set(w / 2, 0, h / 2);
 
-  zoneScene = { group, groundCanvas, groundCtx, groundTexture, groundSheet: bundle.ground, waterTiles, landmarkLabels, animals, animalMaterials, width: w, height: h };
-}
-
-/** True when a world-space point sits on a walkable tile inside the zone. */
-function walkableAt(px, pz) {
-  const tx = Math.floor(px / config.tileSize);
-  const ty = Math.floor(pz / config.tileSize);
-  if (!terrain || tx < 0 || ty < 0 || tx >= terrain.width || ty >= terrain.height) return false;
-  return !!config.terrain[tileAt(tx, ty)]?.walkable;
-}
-
-// How far from its spawn point an animal is allowed to drift.
-const ANIMAL_LEASH = 220;
-
-/** Choose somewhere new to walk to, or stand a little longer if nothing nearby is open. */
-function pickAnimalTarget(animal) {
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const angle = animal.rng() * Math.PI * 2;
-    const distance = 40 + animal.rng() * 130;
-    const tx = animal.x + Math.cos(angle) * distance;
-    const tz = animal.z + Math.sin(angle) * distance;
-    if (Math.hypot(tx - animal.anchorX, tz - animal.anchorZ) > ANIMAL_LEASH) continue;
-    if (!walkableAt(tx, tz) || !walkableAt((tx + animal.x) / 2, (tz + animal.z) / 2)) continue;
-    animal.tx = tx;
-    animal.tz = tz;
-    animal.state = "walk";
-    return;
-  }
-  animal.timer = 1 + animal.rng() * 2;
-}
-
-function stepAnimal(animal, dt) {
-  if (animal.state === "idle") {
-    animal.timer -= dt;
-    if (animal.timer <= 0) pickAnimalTarget(animal);
-    return;
-  }
-
-  const dx = animal.tx - animal.x;
-  const dz = animal.tz - animal.z;
-  const dist = Math.hypot(dx, dz);
-  const step = animal.speed * dt;
-
-  if (dist <= step) {
-    animal.x = animal.tx;
-    animal.z = animal.tz;
-    animal.state = "idle";
-    animal.timer = 1.5 + animal.rng() * 4;
-    return;
-  }
-
-  const nx = animal.x + (dx / dist) * step;
-  const nz = animal.z + (dz / dist) * step;
-  if (!walkableAt(nx, nz)) {
-    // Something's in the way (a tree, the water's edge) — stop and rethink.
-    animal.state = "idle";
-    animal.timer = 0.5 + animal.rng() * 1.5;
-    return;
-  }
-
-  animal.x = nx;
-  animal.z = nz;
-  if (Math.abs(dx) > 0.5) animal.facing = dx < 0 ? -1 : 1;
-  animal.walkClock += dt;
-}
-
-let lastAnimalUpdate = 0;
-
-/** Animals walk between random nearby spots, pausing between — no server state, purely cosmetic. */
-function updateAnimals(now) {
-  if (!zoneScene) return;
-  const dt = lastAnimalUpdate ? Math.min((now - lastAnimalUpdate) / 1000, 0.1) : 0;
-  lastAnimalUpdate = now;
-
-  for (const animal of zoneScene.animals) {
-    stepAnimal(animal, dt);
-
-    const walking = animal.state === "walk";
-    // Legs alternate faster the faster the animal moves; idle is the standing pose.
-    const stride = Math.floor(animal.walkClock * (animal.speed / 8)) % 2;
-    const material = !walking ? animal.frames.idle : stride ? animal.frames.walk1 : animal.frames.walk2;
-    if (animal.sprite.material !== material) animal.sprite.material = material;
-
-    const bob = walking ? Math.abs(Math.sin(animal.walkClock * (animal.speed / 8) * Math.PI)) * 1.5 : 0;
-    animal.sprite.position.set(animal.x, animal.frames.h / 2 + bob, animal.z);
-    animal.sprite.scale.set(animal.facing * animal.frames.w, animal.frames.h, 1);
-    animal.shadow.position.set(animal.x, 0.5, animal.z + animal.frames.h * 0.12);
-  }
+  zoneScene = { group, groundCanvas, groundCtx, groundTexture, groundSheet: bundle.ground, waterTiles, landmarkLabels, width: w, height: h };
 }
 
 let lastShimmerUpdate = 0;
@@ -632,6 +450,7 @@ async function connectToZone(zoneId, entry) {
 
   // Nobody from the old zone exists here.
   for (const sessionId of [...rendered.keys()]) removeRenderedEntry(sessionId);
+  for (const id of [...renderedAnimals.keys()]) removeAnimalEntry(id);
   nearby = null;
   backToRoaming("");
 
@@ -944,6 +763,98 @@ function updateCharacter3D(entry, sessionId, now) {
   entry.label.style.top = `${screen.y}px`;
   entry.label.style.display = screen.behind ? "none" : "block";
   if (entry.label.textContent !== entry.name) entry.label.textContent = entry.name ?? "";
+}
+
+// ---------------------------------------------------------------- animals
+// The server owns where animals are (see server/src/animals.ts) so they can be
+// solid; this just draws whatever room.state.animals says, sliding between
+// tiles the same way players do. Pose materials are built once for every
+// species on the shared sheet — idle plus two walk frames each.
+let animalPoses = null;
+
+async function animalPosesReady() {
+  if (animalPoses) return animalPoses;
+  const sheet = await loadAnimalSheet();
+  animalPoses = {};
+  for (const name of Object.keys(sheet.frames)) {
+    if (name.includes("_walk")) continue;
+    const pose = (frameName) => billboardMaterial(sheet.img, (sheet.frames[frameName] ?? sheet.frames[name]).frame, sheet.size);
+    const { w, h } = sheet.frames[name].frame;
+    animalPoses[name] = { idle: pose(name), walk1: pose(`${name}_walk1`), walk2: pose(`${name}_walk2`), w, h };
+  }
+  return animalPoses;
+}
+await animalPosesReady();
+
+let lastAnimalUpdate = 0;
+
+function removeAnimalEntry(id) {
+  const entry = renderedAnimals.get(id);
+  if (!entry) return;
+  scene.remove(entry.sprite, entry.shadow);
+  entry.shadow.geometry.dispose();
+  entry.shadow.material.dispose();
+  renderedAnimals.delete(id);
+}
+
+function updateAnimals(now) {
+  const animals = room?.state?.animals;
+  if (!animals) return;
+
+  const dt = lastAnimalUpdate ? Math.min((now - lastAnimalUpdate) / 1000, 0.1) : 0;
+  lastAnimalUpdate = now;
+  const present = new Set();
+
+  animals.forEach((animal, id) => {
+    const poses = animalPoses[animal.species];
+    if (!poses) return;
+    present.add(id);
+
+    const targetX = tileToPixel(animal.tx);
+    const targetZ = tileToPixel(animal.ty);
+    let entry = renderedAnimals.get(id);
+
+    if (!entry) {
+      const sprite = new THREE.Sprite(poses.idle);
+      sprite.scale.set(poses.w, poses.h, 1);
+      const shadow = makeShadowMesh(config.tileSize * 0.55);
+      scene.add(sprite, shadow);
+      entry = { x: targetX, z: targetZ, sprite, shadow, poses, facing: animal.dir === "left" ? -1 : 1, walkClock: 0 };
+      renderedAnimals.set(id, entry);
+    }
+
+    // Slide toward the tile the server says the animal holds, finishing as its step does.
+    const speed = config.tileSize / ((animal.stepMs || 1000) / 1000);
+    const reach = speed * dt;
+    const gapX = targetX - entry.x;
+    const gapZ = targetZ - entry.z;
+    if (Math.hypot(gapX, gapZ) > config.tileSize * 2) {
+      entry.x = targetX;
+      entry.z = targetZ;
+    } else {
+      entry.x = Math.abs(gapX) <= reach ? targetX : entry.x + Math.sign(gapX) * reach;
+      entry.z = Math.abs(gapZ) <= reach ? targetZ : entry.z + Math.sign(gapZ) * reach;
+    }
+
+    if (animal.dir === "left") entry.facing = -1;
+    else if (animal.dir === "right") entry.facing = 1;
+
+    const walking = Math.hypot(targetX - entry.x, targetZ - entry.z) > 0.5;
+    if (walking) entry.walkClock += dt;
+    // Legs alternate faster the faster the animal moves; idle is the standing pose.
+    const rate = speed / 8;
+    const material = !walking ? poses.idle : Math.floor(entry.walkClock * rate) % 2 ? poses.walk1 : poses.walk2;
+    if (entry.sprite.material !== material) entry.sprite.material = material;
+
+    const bob = walking ? Math.abs(Math.sin(entry.walkClock * rate * Math.PI)) * 1.5 : 0;
+    entry.sprite.position.set(entry.x, poses.h / 2 + bob, entry.z);
+    entry.sprite.scale.set(entry.facing * poses.w, poses.h, 1);
+    entry.shadow.position.set(entry.x, 0.5, entry.z + poses.h * 0.12);
+  });
+
+  for (const id of [...renderedAnimals.keys()]) {
+    if (!present.has(id)) removeAnimalEntry(id);
+  }
 }
 
 // ---------------------------------------------------------------- draw

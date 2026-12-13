@@ -1,9 +1,8 @@
 // Ambient wildlife, built with pxl (https://github.com/crsolver/claude-pxl).
-// One shared sheet across every zone (like characters) — client/main.js picks
-// which species roam a given zone by its theme. These are decorative only:
-// positions are simulated locally per-client (seeded spawn points, then each
-// animal wanders between random nearby spots), not server-synced, so different
-// players see different animals in different places — no gameplay is tied to them.
+// One shared sheet across every zone (like characters). Which species live in
+// a zone, and where they walk, is server state — see server/src/animals.ts —
+// so they're solid: players and animals can't share a tile. This file is only
+// the art; species names here must match the ones the server hands out.
 //
 // Each species has an idle pose plus two walk frames (<name>_walk1/_walk2),
 // generated from the same primitives with the legs shifted in diagonal pairs
