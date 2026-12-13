@@ -20,9 +20,89 @@
     "h": 28
    }
   },
-  "camel": {
+  "sheep_walk1": {
    "frame": {
     "x": 39,
+    "y": 0,
+    "w": 38,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 38,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 38,
+    "h": 28
+   }
+  },
+  "sheep_walk2": {
+   "frame": {
+    "x": 78,
+    "y": 0,
+    "w": 38,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 38,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 38,
+    "h": 28
+   }
+  },
+  "camel": {
+   "frame": {
+    "x": 117,
+    "y": 0,
+    "w": 46,
+    "h": 36
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 46,
+    "h": 36
+   },
+   "sourceSize": {
+    "w": 46,
+    "h": 36
+   }
+  },
+  "camel_walk1": {
+   "frame": {
+    "x": 164,
+    "y": 0,
+    "w": 46,
+    "h": 36
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 46,
+    "h": 36
+   },
+   "sourceSize": {
+    "w": 46,
+    "h": 36
+   }
+  },
+  "camel_walk2": {
+   "frame": {
+    "x": 211,
     "y": 0,
     "w": 46,
     "h": 36
@@ -42,8 +122,48 @@
   },
   "goat": {
    "frame": {
-    "x": 86,
+    "x": 0,
+    "y": 37,
+    "w": 32,
+    "h": 24
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
     "y": 0,
+    "w": 32,
+    "h": 24
+   },
+   "sourceSize": {
+    "w": 32,
+    "h": 24
+   }
+  },
+  "goat_walk1": {
+   "frame": {
+    "x": 33,
+    "y": 37,
+    "w": 32,
+    "h": 24
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 32,
+    "h": 24
+   },
+   "sourceSize": {
+    "w": 32,
+    "h": 24
+   }
+  },
+  "goat_walk2": {
+   "frame": {
+    "x": 66,
+    "y": 37,
     "w": 32,
     "h": 24
    },
@@ -62,7 +182,47 @@
   },
   "dog": {
    "frame": {
+    "x": 99,
+    "y": 37,
+    "w": 28,
+    "h": 20
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
     "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 20
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 20
+   }
+  },
+  "dog_walk1": {
+   "frame": {
+    "x": 128,
+    "y": 37,
+    "w": 28,
+    "h": 20
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 20
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 20
+   }
+  },
+  "dog_walk2": {
+   "frame": {
+    "x": 157,
     "y": 37,
     "w": 28,
     "h": 20
@@ -82,8 +242,8 @@
   },
   "crow": {
    "frame": {
-    "x": 29,
-    "y": 37,
+    "x": 0,
+    "y": 62,
     "w": 22,
     "h": 18
    },
@@ -99,6 +259,346 @@
     "w": 22,
     "h": 18
    }
+  },
+  "crow_walk1": {
+   "frame": {
+    "x": 23,
+    "y": 62,
+    "w": 22,
+    "h": 18
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 22,
+    "h": 18
+   },
+   "sourceSize": {
+    "w": 22,
+    "h": 18
+   }
+  },
+  "crow_walk2": {
+   "frame": {
+    "x": 46,
+    "y": 62,
+    "w": 22,
+    "h": 18
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 22,
+    "h": 18
+   },
+   "sourceSize": {
+    "w": 22,
+    "h": 18
+   }
+  },
+  "rabbit": {
+   "frame": {
+    "x": 69,
+    "y": 62,
+    "w": 26,
+    "h": 22
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 26,
+    "h": 22
+   },
+   "sourceSize": {
+    "w": 26,
+    "h": 22
+   }
+  },
+  "rabbit_walk1": {
+   "frame": {
+    "x": 96,
+    "y": 62,
+    "w": 26,
+    "h": 22
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 26,
+    "h": 22
+   },
+   "sourceSize": {
+    "w": 26,
+    "h": 22
+   }
+  },
+  "rabbit_walk2": {
+   "frame": {
+    "x": 123,
+    "y": 62,
+    "w": 26,
+    "h": 22
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 26,
+    "h": 22
+   },
+   "sourceSize": {
+    "w": 26,
+    "h": 22
+   }
+  },
+  "deer": {
+   "frame": {
+    "x": 0,
+    "y": 85,
+    "w": 42,
+    "h": 36
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 42,
+    "h": 36
+   },
+   "sourceSize": {
+    "w": 42,
+    "h": 36
+   }
+  },
+  "deer_walk1": {
+   "frame": {
+    "x": 43,
+    "y": 85,
+    "w": 42,
+    "h": 36
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 42,
+    "h": 36
+   },
+   "sourceSize": {
+    "w": 42,
+    "h": 36
+   }
+  },
+  "deer_walk2": {
+   "frame": {
+    "x": 86,
+    "y": 85,
+    "w": 42,
+    "h": 36
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 42,
+    "h": 36
+   },
+   "sourceSize": {
+    "w": 42,
+    "h": 36
+   }
+  },
+  "horse": {
+   "frame": {
+    "x": 129,
+    "y": 85,
+    "w": 48,
+    "h": 40
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 48,
+    "h": 40
+   },
+   "sourceSize": {
+    "w": 48,
+    "h": 40
+   }
+  },
+  "horse_walk1": {
+   "frame": {
+    "x": 178,
+    "y": 85,
+    "w": 48,
+    "h": 40
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 48,
+    "h": 40
+   },
+   "sourceSize": {
+    "w": 48,
+    "h": 40
+   }
+  },
+  "horse_walk2": {
+   "frame": {
+    "x": 227,
+    "y": 85,
+    "w": 48,
+    "h": 40
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 48,
+    "h": 40
+   },
+   "sourceSize": {
+    "w": 48,
+    "h": 40
+   }
+  },
+  "chicken": {
+   "frame": {
+    "x": 0,
+    "y": 126,
+    "w": 22,
+    "h": 20
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 22,
+    "h": 20
+   },
+   "sourceSize": {
+    "w": 22,
+    "h": 20
+   }
+  },
+  "chicken_walk1": {
+   "frame": {
+    "x": 23,
+    "y": 126,
+    "w": 22,
+    "h": 20
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 22,
+    "h": 20
+   },
+   "sourceSize": {
+    "w": 22,
+    "h": 20
+   }
+  },
+  "chicken_walk2": {
+   "frame": {
+    "x": 46,
+    "y": 126,
+    "w": 22,
+    "h": 20
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 22,
+    "h": 20
+   },
+   "sourceSize": {
+    "w": 22,
+    "h": 20
+   }
+  },
+  "wolf": {
+   "frame": {
+    "x": 69,
+    "y": 126,
+    "w": 44,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 44,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 44,
+    "h": 28
+   }
+  },
+  "wolf_walk1": {
+   "frame": {
+    "x": 114,
+    "y": 126,
+    "w": 44,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 44,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 44,
+    "h": 28
+   }
+  },
+  "wolf_walk2": {
+   "frame": {
+    "x": 159,
+    "y": 126,
+    "w": 44,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 44,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 44,
+    "h": 28
+   }
   }
  },
  "meta": {
@@ -106,8 +606,8 @@
   "image": "animals.png",
   "format": "RGBA8888",
   "size": {
-   "w": 118,
-   "h": 57
+   "w": 275,
+   "h": 154
   },
   "scale": "1"
  }
