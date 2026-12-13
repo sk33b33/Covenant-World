@@ -1,0 +1,1154 @@
+{
+ "frames": {
+  "tuft_lush": {
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 11
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 11
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 11
+   }
+  },
+  "tuft_dry": {
+   "frame": {
+    "x": 15,
+    "y": 0,
+    "w": 14,
+    "h": 11
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 11
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 11
+   }
+  },
+  "tuft_dead": {
+   "frame": {
+    "x": 30,
+    "y": 0,
+    "w": 14,
+    "h": 11
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 11
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 11
+   }
+  },
+  "grass_tall": {
+   "frame": {
+    "x": 45,
+    "y": 0,
+    "w": 14,
+    "h": 20
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 20
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 20
+   }
+  },
+  "grass_tall_dry": {
+   "frame": {
+    "x": 60,
+    "y": 0,
+    "w": 14,
+    "h": 20
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 20
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 20
+   }
+  },
+  "flowers_yellow": {
+   "frame": {
+    "x": 75,
+    "y": 0,
+    "w": 14,
+    "h": 13
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 13
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 13
+   }
+  },
+  "flowers_pink": {
+   "frame": {
+    "x": 90,
+    "y": 0,
+    "w": 14,
+    "h": 13
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 13
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 13
+   }
+  },
+  "flowers_white": {
+   "frame": {
+    "x": 105,
+    "y": 0,
+    "w": 14,
+    "h": 13
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 13
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 13
+   }
+  },
+  "flowers_violet": {
+   "frame": {
+    "x": 0,
+    "y": 21,
+    "w": 14,
+    "h": 13
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 13
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 13
+   }
+  },
+  "flowers_red": {
+   "frame": {
+    "x": 15,
+    "y": 21,
+    "w": 14,
+    "h": 13
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 13
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 13
+   }
+  },
+  "flowers_dry": {
+   "frame": {
+    "x": 30,
+    "y": 21,
+    "w": 14,
+    "h": 13
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 13
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 13
+   }
+  },
+  "fern": {
+   "frame": {
+    "x": 45,
+    "y": 21,
+    "w": 22,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 22,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 22,
+    "h": 16
+   }
+  },
+  "fern_dark": {
+   "frame": {
+    "x": 68,
+    "y": 21,
+    "w": 22,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 22,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 22,
+    "h": 16
+   }
+  },
+  "bush_round": {
+   "frame": {
+    "x": 91,
+    "y": 21,
+    "w": 26,
+    "h": 21
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 26,
+    "h": 21
+   },
+   "sourceSize": {
+    "w": 26,
+    "h": 21
+   }
+  },
+  "bush_lush": {
+   "frame": {
+    "x": 118,
+    "y": 21,
+    "w": 26,
+    "h": 21
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 26,
+    "h": 21
+   },
+   "sourceSize": {
+    "w": 26,
+    "h": 21
+   }
+  },
+  "bush_pink": {
+   "frame": {
+    "x": 145,
+    "y": 21,
+    "w": 26,
+    "h": 21
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 26,
+    "h": 21
+   },
+   "sourceSize": {
+    "w": 26,
+    "h": 21
+   }
+  },
+  "bush_white": {
+   "frame": {
+    "x": 0,
+    "y": 43,
+    "w": 26,
+    "h": 21
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 26,
+    "h": 21
+   },
+   "sourceSize": {
+    "w": 26,
+    "h": 21
+   }
+  },
+  "bush_yellow": {
+   "frame": {
+    "x": 27,
+    "y": 43,
+    "w": 26,
+    "h": 21
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 26,
+    "h": 21
+   },
+   "sourceSize": {
+    "w": 26,
+    "h": 21
+   }
+  },
+  "bush_dry": {
+   "frame": {
+    "x": 54,
+    "y": 43,
+    "w": 26,
+    "h": 21
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 26,
+    "h": 21
+   },
+   "sourceSize": {
+    "w": 26,
+    "h": 21
+   }
+  },
+  "bush_dead": {
+   "frame": {
+    "x": 81,
+    "y": 43,
+    "w": 26,
+    "h": 22
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 26,
+    "h": 22
+   },
+   "sourceSize": {
+    "w": 26,
+    "h": 22
+   }
+  },
+  "hedge": {
+   "frame": {
+    "x": 108,
+    "y": 43,
+    "w": 34,
+    "h": 20
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 34,
+    "h": 20
+   },
+   "sourceSize": {
+    "w": 34,
+    "h": 20
+   }
+  },
+  "mushrooms_red": {
+   "frame": {
+    "x": 143,
+    "y": 43,
+    "w": 16,
+    "h": 13
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 13
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 13
+   }
+  },
+  "mushrooms_brown": {
+   "frame": {
+    "x": 160,
+    "y": 43,
+    "w": 16,
+    "h": 13
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 13
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 13
+   }
+  },
+  "mushrooms_glow": {
+   "frame": {
+    "x": 177,
+    "y": 43,
+    "w": 16,
+    "h": 13
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 13
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 13
+   }
+  },
+  "reeds": {
+   "frame": {
+    "x": 0,
+    "y": 66,
+    "w": 14,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 28
+   }
+  },
+  "cactus_tall": {
+   "frame": {
+    "x": 15,
+    "y": 66,
+    "w": 20,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 20,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 20,
+    "h": 32
+   }
+  },
+  "cactus_barrel": {
+   "frame": {
+    "x": 36,
+    "y": 66,
+    "w": 18,
+    "h": 15
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 18,
+    "h": 15
+   },
+   "sourceSize": {
+    "w": 18,
+    "h": 15
+   }
+  },
+  "agave": {
+   "frame": {
+    "x": 55,
+    "y": 66,
+    "w": 26,
+    "h": 19
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 26,
+    "h": 19
+   },
+   "sourceSize": {
+    "w": 26,
+    "h": 19
+   }
+  },
+  "thistle": {
+   "frame": {
+    "x": 82,
+    "y": 66,
+    "w": 12,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 12,
+    "h": 16
+   }
+  },
+  "heather": {
+   "frame": {
+    "x": 95,
+    "y": 66,
+    "w": 16,
+    "h": 11
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 11
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 11
+   }
+  },
+  "rock_small": {
+   "frame": {
+    "x": 112,
+    "y": 66,
+    "w": 16,
+    "h": 11
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 11
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 11
+   }
+  },
+  "rock_small_b": {
+   "frame": {
+    "x": 129,
+    "y": 66,
+    "w": 12,
+    "h": 9
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 9
+   },
+   "sourceSize": {
+    "w": 12,
+    "h": 9
+   }
+  },
+  "rock_sand": {
+   "frame": {
+    "x": 0,
+    "y": 99,
+    "w": 16,
+    "h": 11
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 11
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 11
+   }
+  },
+  "rock_dark": {
+   "frame": {
+    "x": 17,
+    "y": 99,
+    "w": 16,
+    "h": 11
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 11
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 11
+   }
+  },
+  "pebbles": {
+   "frame": {
+    "x": 34,
+    "y": 99,
+    "w": 14,
+    "h": 6
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 6
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 6
+   }
+  },
+  "bones": {
+   "frame": {
+    "x": 49,
+    "y": 99,
+    "w": 20,
+    "h": 10
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 20,
+    "h": 10
+   },
+   "sourceSize": {
+    "w": 20,
+    "h": 10
+   }
+  },
+  "skull": {
+   "frame": {
+    "x": 70,
+    "y": 99,
+    "w": 14,
+    "h": 12
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 12
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 12
+   }
+  },
+  "ember_vent": {
+   "frame": {
+    "x": 85,
+    "y": 99,
+    "w": 20,
+    "h": 13
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 20,
+    "h": 13
+   },
+   "sourceSize": {
+    "w": 20,
+    "h": 13
+   }
+  },
+  "crystals": {
+   "frame": {
+    "x": 106,
+    "y": 99,
+    "w": 18,
+    "h": 22
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 18,
+    "h": 22
+   },
+   "sourceSize": {
+    "w": 18,
+    "h": 22
+   }
+  },
+  "barrel": {
+   "frame": {
+    "x": 125,
+    "y": 99,
+    "w": 15,
+    "h": 17
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 15,
+    "h": 17
+   },
+   "sourceSize": {
+    "w": 15,
+    "h": 17
+   }
+  },
+  "crate": {
+   "frame": {
+    "x": 0,
+    "y": 122,
+    "w": 17,
+    "h": 17
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 17,
+    "h": 17
+   },
+   "sourceSize": {
+    "w": 17,
+    "h": 17
+   }
+  },
+  "hay_bale": {
+   "frame": {
+    "x": 18,
+    "y": 122,
+    "w": 20,
+    "h": 15
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 20,
+    "h": 15
+   },
+   "sourceSize": {
+    "w": 20,
+    "h": 15
+   }
+  },
+  "lamp_post": {
+   "frame": {
+    "x": 39,
+    "y": 122,
+    "w": 12,
+    "h": 38
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 38
+   },
+   "sourceSize": {
+    "w": 12,
+    "h": 38
+   }
+  },
+  "planter": {
+   "frame": {
+    "x": 52,
+    "y": 122,
+    "w": 18,
+    "h": 19
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 18,
+    "h": 19
+   },
+   "sourceSize": {
+    "w": 18,
+    "h": 19
+   }
+  },
+  "signpost": {
+   "frame": {
+    "x": 71,
+    "y": 122,
+    "w": 16,
+    "h": 24
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 24
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 24
+   }
+  },
+  "log": {
+   "frame": {
+    "x": 88,
+    "y": 122,
+    "w": 24,
+    "h": 11
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 11
+   },
+   "sourceSize": {
+    "w": 24,
+    "h": 11
+   }
+  },
+  "stump": {
+   "frame": {
+    "x": 113,
+    "y": 122,
+    "w": 16,
+    "h": 13
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 13
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 13
+   }
+  },
+  "decal_pebbles": {
+   "frame": {
+    "x": 130,
+    "y": 122,
+    "w": 10,
+    "h": 6
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 6
+   },
+   "sourceSize": {
+    "w": 10,
+    "h": 6
+   }
+  },
+  "decal_leaves": {
+   "frame": {
+    "x": 0,
+    "y": 161,
+    "w": 10,
+    "h": 8
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 8
+   },
+   "sourceSize": {
+    "w": 10,
+    "h": 8
+   }
+  },
+  "decal_leaves_dry": {
+   "frame": {
+    "x": 11,
+    "y": 161,
+    "w": 10,
+    "h": 8
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 8
+   },
+   "sourceSize": {
+    "w": 10,
+    "h": 8
+   }
+  },
+  "decal_flowers": {
+   "frame": {
+    "x": 22,
+    "y": 161,
+    "w": 12,
+    "h": 8
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   },
+   "sourceSize": {
+    "w": 12,
+    "h": 8
+   }
+  },
+  "decal_crack": {
+   "frame": {
+    "x": 35,
+    "y": 161,
+    "w": 14,
+    "h": 6
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 6
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 6
+   }
+  },
+  "decal_ripple": {
+   "frame": {
+    "x": 50,
+    "y": 161,
+    "w": 14,
+    "h": 5
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 5
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 5
+   }
+  },
+  "decal_ash": {
+   "frame": {
+    "x": 65,
+    "y": 161,
+    "w": 10,
+    "h": 6
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 6
+   },
+   "sourceSize": {
+    "w": 10,
+    "h": 6
+   }
+  },
+  "decal_moss": {
+   "frame": {
+    "x": 76,
+    "y": 161,
+    "w": 12,
+    "h": 8
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   },
+   "sourceSize": {
+    "w": 12,
+    "h": 8
+   }
+  },
+  "decal_lily": {
+   "frame": {
+    "x": 89,
+    "y": 161,
+    "w": 14,
+    "h": 10
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 10
+   },
+   "sourceSize": {
+    "w": 14,
+    "h": 10
+   }
+  },
+  "decal_ember": {
+   "frame": {
+    "x": 0,
+    "y": 172,
+    "w": 12,
+    "h": 6
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 6
+   },
+   "sourceSize": {
+    "w": 12,
+    "h": 6
+   }
+  }
+ },
+ "meta": {
+  "app": "pxl",
+  "image": "flora.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 193,
+   "h": 178
+  },
+  "scale": "1"
+ }
+}

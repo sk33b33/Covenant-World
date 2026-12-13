@@ -26,6 +26,7 @@ pal({
   C: "#d8c48a", D: "#b8a26a", E: "#6b5a38",                // tent fabric light/shade/entrance
   G: "#5c5650", H: "#2a2622", I: "#0c0a0d", J: "#e8965a",  // cave stone/shade/mouth/ember
   K: "#e8b48c", L: "#4a3520", M: "#3f74c0", N: "#2f5890",  // skin, hair, shirt, shirt-shade
+  B: "#2e3a5a", O: "#7a5a38", P: "#cfdcf2",                // trousers, hair highlight, collar
 })
 ramps("kwvua", "kHGyzA", "kNM")
 
@@ -114,12 +115,16 @@ sheet("objects", ["obj_tree", "obj_rock", "obj_tent", "obj_cave"], { pad: 1 })
 
 function frontBody(name, swing) {
   sprite(name, { w: 16, h: 24, outline: "k" },
-    rect(3, 17 + swing, 4, 6 - swing, "k"), rect(9, 17 - swing, 4, 6 + swing, "k"),
+    rect(3, 17 + swing, 4, 6 - swing, "B"), rect(9, 17 - swing, 4, 6 + swing, "B"),
+    rect(3, 21, 4, 3, "t"), rect(9, 21, 4, 3, "t"),
     rect(2, 9, 12, 9, "M"),
+    rect(2, 16, 12, 1, "t"),
     rect(0, 10 - swing, 2, 7, "K"), rect(14, 10 + swing, 2, 7, "K"),
     circ(8, 5, 5, "K"),
     shade([2, 9, 12, 9], 1, 0.5),
+    poly([6, 9, 8, 11, 10, 9], "P"),
     poly([2, 0, 14, 0, 14, 4, 2, 4], "L"),
+    rect(4, 1, 5, 1, "O"),
     px(5, 6, "k"), px(10, 6, "k"))
 }
 frontBody("char_down", 0)
@@ -128,12 +133,15 @@ frontBody("char_down_walk2", -2)
 
 function backBody(name, swing) {
   sprite(name, { w: 16, h: 24, outline: "k" },
-    rect(3, 17 + swing, 4, 6 - swing, "k"), rect(9, 17 - swing, 4, 6 + swing, "k"),
+    rect(3, 17 + swing, 4, 6 - swing, "B"), rect(9, 17 - swing, 4, 6 + swing, "B"),
+    rect(3, 21, 4, 3, "t"), rect(9, 21, 4, 3, "t"),
     rect(2, 9, 12, 9, "M"),
+    rect(2, 16, 12, 1, "t"),
     rect(0, 10 - swing, 2, 7, "K"), rect(14, 10 + swing, 2, 7, "K"),
     circ(8, 5, 5, "K"),
     shade([2, 9, 12, 9], 1, 0.5),
-    circ(8, 5, 5, "L"))
+    circ(8, 5, 5, "L"),
+    rect(5, 1, 4, 1, "O"))
 }
 backBody("char_up", 0)
 backBody("char_up_walk1", 2)
@@ -141,12 +149,15 @@ backBody("char_up_walk2", -2)
 
 function sideBody(name, swing) {
   sprite(name, { w: 16, h: 24, outline: "k" },
-    rect(6 + swing, 17, 5, 6, "k"),
+    rect(6 + swing, 17, 5, 6, "B"),
+    rect(6 + swing, 21, 5, 3, "t"),
     rect(4, 9, 9, 9, "M"),
+    rect(4, 16, 9, 1, "t"),
     rect(11 - swing, 11, 3, 6, "K"),
     circ(8, 5, 5, "K"),
     shade([4, 9, 9, 9], 1, 0.5),
     poly([3, 1, 13, 1, 13, 5, 9, 2, 4, 4], "L"),
+    rect(5, 1, 4, 1, "O"),
     px(10, 6, "k"))
 }
 sideBody("char_right", 0)

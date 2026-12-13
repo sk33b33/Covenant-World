@@ -23,8 +23,11 @@ pal({
   o: "#7a4a2a", l: "#5c3820",            // horse coat light/shade
   s: "#d0382c",                          // chicken comb
   y: "#5a5a64", z: "#43434c",            // wolf coat light/shade
+  a: "#d9772e", t: "#b3571c",            // fox coat light/shade
+  u: "#9a8f86", A: "#7a7068",            // donkey coat light/shade
+  B: "#6a9a3a", C: "#4a7a28",            // lizard skin light/shade
 })
-ramps("kxw", "kec", "khg", "kjd", "kvq", "kmn", "klo", "kzy")
+ramps("kxw", "kec", "khg", "kjd", "kvq", "kmn", "klo", "kzy", "kta", "kAu", "kCB")
 
 // Side profile, facing right — client/main.js flips the billboard for a
 // left-facing animal rather than needing mirrored frames.
@@ -138,9 +141,56 @@ function wolf(name, s) {
     shade([6, 8, 26, 10], 1, 0.35))
 }
 
-const species = { sheep, camel, goat, dog, crow, rabbit, deer, horse, chicken, wolf }
+function fox(name, s) {
+  sprite(name, { w: 36, h: 22, outline: "k" },
+    ...legs([9, 13, 22, 26], 15, 2, 6, "t", s),
+    poly([7, 10, 0, 3, 2, 14, 9, 15], "a"),
+    poly([0, 3, 3, 6, 1, 9], "w"),
+    ellipse(17, 11, 10, 5, "a"),
+    ellipse(17, 13, 7, 2, "w"),
+    circ(28, 9, 4, "a"),
+    poly([29, 12, 34, 13, 29, 14], "w"),
+    poly([26, 6, 27, 1, 29, 6], "a"), poly([29, 6, 31, 2, 32, 7], "a"),
+    px(30, 9, "k"),
+    shade([7, 6, 20, 10], 1, 0.35))
+}
+
+function cow(name, s) {
+  sprite(name, { w: 48, h: 32, outline: "k" },
+    ...legs([9, 14, 30, 35], 22, 3, 9, "f", s),
+    ellipse(23, 16, 17, 9, "w"),
+    ellipse(15, 13, 5, 4, "f"), ellipse(30, 17, 5, 4, "f"), ellipse(22, 21, 3, 2, "f"),
+    ellipse(41, 14, 5, 4, "w"), ellipse(44, 16, 3, 2, "p"),
+    poly([38, 9, 38, 4, 41, 8], "f"),
+    line(40, 10, 42, 6, "i"), line(44, 10, 46, 7, "i"),
+    poly([6, 12, 1, 18, 5, 23, 7, 16], "f"),
+    shade([6, 8, 34, 16], 1, 0.3))
+}
+
+function donkey(name, s) {
+  sprite(name, { w: 42, h: 34, outline: "k" },
+    ...legs([9, 13, 28, 32], 22, 2, 11, "A", s),
+    ellipse(21, 17, 13, 6, "u"),
+    poly([31, 14, 36, 6, 40, 9, 35, 18], "u"),
+    ellipse(39, 10, 5, 3, "u"), ellipse(42, 11, 2, 2, "i"),
+    poly([35, 6, 35, 0, 38, 5], "u"), poly([38, 5, 41, 0, 41, 7], "u"),
+    poly([8, 14, 2, 22, 5, 25, 9, 18], "A"),
+    shade([8, 11, 26, 12], 1, 0.35))
+}
+
+function lizard(name, s) {
+  sprite(name, { w: 26, h: 10, outline: "k" },
+    ...legs([6, 10, 16, 20], 6, 1, 4, "C", s),
+    ellipse(13, 5, 7, 2, "B"),
+    poly([6, 5, 0, 8, 6, 7], "B"),
+    circ(21, 5, 2, "B"), poly([22, 4, 25, 5, 22, 6], "B"),
+    px(21, 4, "k"),
+    shade([6, 3, 14, 4], 1, 0.35))
+}
+
+const species = { sheep, camel, goat, dog, crow, rabbit, deer, horse, chicken, wolf, fox, cow, donkey, lizard }
 const frames = []
-const small = new Set(["crow", "rabbit", "chicken", "dog"])
+const small = new Set(["crow", "rabbit", "chicken", "dog", "lizard"])
 for (const [id, build] of Object.entries(species)) {
   const stride = small.has(id) ? 1 : 2
   build(id, 0)

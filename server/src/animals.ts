@@ -25,22 +25,23 @@ export const Animal = schema(
 );
 export type Animal = SchemaType<typeof Animal>;
 
-export const ANIMALS_PER_ZONE = 16;
+export const ANIMALS_PER_ZONE = 22;
 
 /** Which species roam each zone's theme; animals are dealt out round-robin. */
 const SPECIES_BY_THEME: Record<ZoneTheme, string[]> = {
-  light: ["sheep", "deer", "rabbit"],
-  fire: ["camel", "goat", "rabbit"],
-  earth: ["dog", "horse", "chicken"],
-  spirit: ["goat", "deer", "wolf"],
-  water: ["sheep", "deer", "chicken"],
-  shadow: ["crow", "wolf"],
+  light: ["sheep", "deer", "rabbit", "fox", "cow"],
+  fire: ["camel", "goat", "rabbit", "lizard", "donkey"],
+  earth: ["dog", "horse", "chicken", "donkey", "cow"],
+  spirit: ["goat", "deer", "wolf", "fox", "rabbit"],
+  water: ["sheep", "deer", "chicken", "cow", "donkey"],
+  shadow: ["crow", "wolf", "crow"],
 };
 
 /** Walking pace in pixels/second (the player moves at ~145). */
 const SPEED: Record<string, number> = {
   sheep: 14, camel: 18, goat: 20, dog: 30, crow: 22,
   rabbit: 36, deer: 32, horse: 34, chicken: 24, wolf: 30,
+  fox: 34, cow: 12, donkey: 22, lizard: 40,
 };
 
 /** How many tiles an animal may drift from where it spawned. */

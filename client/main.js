@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { frameTexture, setBillboardOrientation, windUniforms } from "./world/billboards.js";
+import { buildZone } from "./world/zone.js";
 
 const canvas = document.getElementById("stage");
 const statusEl = document.getElementById("status");
@@ -87,6 +89,12 @@ scene.add(sunLight.target);
 const CAMERA_OFFSET = new THREE.Vector3(0, 460, 360);
 const cameraTarget = new THREE.Vector3();
 
+// Instanced scenery billboards all share the camera's (fixed) orientation.
+camera.position.copy(CAMERA_OFFSET);
+camera.lookAt(0, 0, 0);
+camera.updateMatrixWorld();
+setBillboardOrientation(camera);
+
 function updateCamera(selfEntry) {
   const focusX = selfEntry ? selfEntry.x : 0;
   const focusZ = selfEntry ? selfEntry.y : 0;
@@ -94,6 +102,9 @@ function updateCamera(selfEntry) {
   camera.position.set(focusX + CAMERA_OFFSET.x, CAMERA_OFFSET.y, focusZ + CAMERA_OFFSET.z);
   camera.lookAt(cameraTarget);
 }
+
+// How brightly each zone is lit — Eden's meadows read bright, Revelation stays dim.
+const THEME_AMBIENT = { light: 0.98, fire: 0.88, earth: 0.84, spirit: 0.82, water: 0.92, shadow: 0.6 };
 
 const THEME_BACKGROUNDS = {
   light: "#16240f",
@@ -123,6 +134,9 @@ const CHARACTER_SHEET_FOLDER = "genesis";
 // characters. Which animals live in a zone, and where, is server state —
 // see server/src/animals.ts — so they can be solid.
 const ANIMAL_SHEET_FOLDER = "animals";
+// Flora and sky creatures are shared across zones too; which of them a zone
+// uses is decided in client/world/.
+const SHARED_SHEETS = { flora: "flora", sky: "sky" };
 const SPRITE_BUNDLE_PROMISES = new Map();
 let characterSheetPromise = null;
 let animalSheetPromise = null;
@@ -160,9 +174,13 @@ function ensureSpriteBundle(themeKey) {
   if (!SPRITE_BUNDLE_PROMISES.has(themeKey)) {
     SPRITE_BUNDLE_PROMISES.set(
       themeKey,
-      Promise.all([loadSheet(folder, "ground"), loadSheet(folder, "objects"), loadCharacterSheet()]).then(
-        ([ground, objects, characters]) => ({ ground, objects, characters }),
-      ),
+      Promise.all([
+        loadSheet(folder, "ground"),
+        loadSheet(folder, "objects"),
+        loadCharacterSheet(),
+        loadSheet(SHARED_SHEETS.flora, "flora"),
+        loadSheet(SHARED_SHEETS.sky, "sky"),
+      ]).then(([ground, objects, characters, flora, sky]) => ({ ground, objects, characters, flora, sky })),
     );
   }
   return SPRITE_BUNDLE_PROMISES.get(themeKey);
@@ -176,13 +194,6 @@ function groundFrameName(kind, noise) {
   return `ground_grass_${1 + Math.floor(noise * 3)}`; // also covers tree/rock/tent/cave tiles
 }
 
-const OBJECT_SPRITES = {
-  tree: { frame: "obj_tree", shadow: 0.85 },
-  rock: { frame: "obj_rock", shadow: 0.85 },
-  tent: { frame: "obj_tent", shadow: 0.95 },
-  cave: { frame: "obj_cave", shadow: 0.95 },
-};
-
 /** Stable per-tile variation, so the same tile always looks the same. */
 function tileNoise(tx, ty) {
   const value = Math.sin(tx * 127.1 + ty * 311.7) * 43758.5453;
@@ -195,21 +206,6 @@ function tileAt(tx, ty) {
   if (!char) return "grass";
   for (const [kind, spec] of Object.entries(config.terrain)) if (spec.char === char) return kind;
   return "grass";
-}
-
-/** Crops a texture atlas down to one frame, keeping pixel-art edges crisp. */
-function frameTexture(img, frame, sheetSize) {
-  const texture = new THREE.Texture(img);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestFilter;
-  texture.wrapS = THREE.ClampToEdgeWrapping;
-  texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.generateMipmaps = false;
-  texture.offset.set(frame.x / sheetSize.w, 1 - (frame.y + frame.h) / sheetSize.h);
-  texture.repeat.set(frame.w / sheetSize.w, frame.h / sheetSize.h);
-  texture.needsUpdate = true;
-  return texture;
 }
 
 function billboardMaterial(img, frame, sheetSize) {
@@ -285,62 +281,30 @@ function clearZoneScene() {
     if (obj.geometry) obj.geometry.dispose();
     if (obj.material?.map) obj.material.map.dispose();
     if (obj.material) obj.material.dispose();
+    if (obj.isInstancedMesh) obj.dispose();
   });
   zoneScene.groundTexture.dispose();
   for (const el of zoneScene.landmarkLabels) el.remove();
   zoneScene = null;
 }
 
+/** The zone's scenery is built in client/world/; this just stages it and the labels. */
 function buildZoneScene(terrainData, bundle, themeKey) {
   clearZoneScene();
 
   const size = config.tileSize;
-  const w = terrainData.width * size;
-  const h = terrainData.height * size;
-
-  const groundCanvas = document.createElement("canvas");
-  groundCanvas.width = w;
-  groundCanvas.height = h;
-  const groundCtx = groundCanvas.getContext("2d");
-
-  const waterTiles = [];
-  for (let ty = 0; ty < terrainData.height; ty++) {
-    for (let tx = 0; tx < terrainData.width; tx++) {
-      const kind = tileAt(tx, ty);
-      const noise = tileNoise(tx, ty);
-      const frame = bundle.ground.frames[groundFrameName(kind, noise)]?.frame;
-      if (frame) groundCtx.drawImage(bundle.ground.img, frame.x, frame.y, frame.w, frame.h, tx * size, ty * size, size, size);
-      if (kind === "water") waterTiles.push({ tx, ty, x: tx * size, y: ty * size });
-    }
-  }
-
-  const groundTexture = new THREE.CanvasTexture(groundCanvas);
-  groundTexture.colorSpace = THREE.SRGBColorSpace;
-  groundTexture.magFilter = THREE.NearestFilter;
-  groundTexture.minFilter = THREE.LinearMipmapLinearFilter;
-  groundTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-
-  const group = new THREE.Group();
-
-  const groundGeo = new THREE.PlaneGeometry(w, h);
-  groundGeo.rotateX(-Math.PI / 2);
-  groundGeo.translate(w / 2, 0, h / 2);
-  const groundMat = new THREE.MeshLambertMaterial({ map: groundTexture });
-  group.add(new THREE.Mesh(groundGeo, groundMat));
-
-  // A thin perimeter line, echoing the old zone-boundary stroke.
-  const borderPoints = [
-    new THREE.Vector3(0, 1, 0),
-    new THREE.Vector3(w, 1, 0),
-    new THREE.Vector3(w, 1, h),
-    new THREE.Vector3(0, 1, h),
-    new THREE.Vector3(0, 1, 0),
-  ];
-  const border = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints(borderPoints),
-    new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }),
-  );
-  group.add(border);
+  const zone = buildZone({
+    terrainData,
+    bundle,
+    themeKey,
+    config,
+    tileAt,
+    tileNoise,
+    groundFrameName,
+    tileToPixel,
+    renderer,
+    shadowTexture: SHADOW_TEXTURE,
+  });
 
   const landmarkLabels = [];
   for (const landmark of terrainData.landmarks ?? []) {
@@ -351,60 +315,13 @@ function buildZoneScene(terrainData, bundle, themeKey) {
     landmarkLabels.push(Object.assign(el, { worldX: tileToPixel(landmark.tx), worldZ: landmark.ty * size + size * 0.2 }));
   }
 
-  for (let ty = 0; ty < terrainData.height; ty++) {
-    for (let tx = 0; tx < terrainData.width; tx++) {
-      const kind = tileAt(tx, ty);
-      const spec = OBJECT_SPRITES[kind];
-      if (!spec) continue;
-      const frame = bundle.objects.frames[spec.frame]?.frame;
-      if (!frame) continue;
-
-      const worldX = tileToPixel(tx);
-      const worldZ = tileToPixel(ty);
-
-      const shadow = makeShadowMesh(size * spec.shadow);
-      shadow.position.set(worldX, 0.5, worldZ + size * 0.18);
-      group.add(shadow);
-
-      const sprite = new THREE.Sprite(billboardMaterial(bundle.objects.img, frame, bundle.objects.size));
-      sprite.scale.set(frame.w, frame.h, 1);
-      sprite.position.set(worldX, frame.h / 2, worldZ);
-      group.add(sprite);
-    }
-  }
-
-  scene.add(group);
+  scene.add(zone.group);
+  ambientLight.intensity = THEME_AMBIENT[themeKey] ?? 0.8;
   scene.background = new THREE.Color(THEME_BACKGROUNDS[themeKey] ?? THEME_BACKGROUNDS.light);
   scene.fog = new THREE.Fog(scene.background.getHex(), 420, 1500);
-  sunLight.target.position.set(w / 2, 0, h / 2);
+  sunLight.target.position.set(zone.width / 2, 0, zone.height / 2);
 
-  zoneScene = { group, groundCanvas, groundCtx, groundTexture, groundSheet: bundle.ground, waterTiles, landmarkLabels, width: w, height: h };
-}
-
-let lastShimmerUpdate = 0;
-
-/** Water is the only ground tile that moves — redrawn at a modest rate, not every frame. */
-function updateWaterShimmer(now) {
-  if (!zoneScene || !zoneScene.waterTiles.length) return;
-  if (now - lastShimmerUpdate < 120) return;
-  lastShimmerUpdate = now;
-
-  const size = config.tileSize;
-  const groundSheet = zoneScene.groundSheet;
-  const shimmer = now / 700;
-  const { groundCtx: gctx } = zoneScene;
-  const frame = groundSheet.frames["ground_water"]?.frame;
-  if (!frame) return;
-
-  for (const tile of zoneScene.waterTiles) {
-    gctx.drawImage(groundSheet.img, frame.x, frame.y, frame.w, frame.h, tile.x, tile.y, size, size);
-    const wave = Math.sin(shimmer + tile.tx * 0.7 + tile.ty * 0.4) * 3;
-    gctx.fillStyle = "rgba(255,255,255,0.13)";
-    gctx.fillRect(tile.x + 4, tile.y + 10 + wave, size - 12, 2);
-    gctx.fillStyle = "rgba(255,255,255,0.07)";
-    gctx.fillRect(tile.x + 9, tile.y + 21 - wave, size - 18, 2);
-  }
-  zoneScene.groundTexture.needsUpdate = true;
+  zoneScene = { group: zone.group, groundTexture: zone.groundTexture, update: zone.update, landmarkLabels, width: zone.width, height: zone.height };
 }
 
 // ======================================================================
@@ -869,12 +786,18 @@ function worldToScreen(x, y, z) {
   };
 }
 
+let lastDraw = 0;
+
 function draw(now) {
   if (!zoneScene) return;
 
+  const dt = lastDraw ? Math.min((now - lastDraw) / 1000, 0.1) : 0;
+  lastDraw = now;
+  windUniforms.uTime.value = now / 1000;
+
   const self = rendered.get(room?.sessionId);
   updateCamera(self);
-  updateWaterShimmer(now);
+  zoneScene.update(now, dt, { x: self?.x ?? zoneScene.width / 2, z: self?.y ?? zoneScene.height / 2 });
   updateAnimals(now);
 
   for (const [sessionId, entry] of rendered) updateCharacter3D(entry, sessionId, now);
