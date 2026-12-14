@@ -11,6 +11,10 @@ const promptEl = document.getElementById("prompt");
 const overlayEl = document.getElementById("overlay");
 const labelsEl = document.getElementById("labels");
 const dialogueEl = document.getElementById("dialogue");
+const trackerEl = document.getElementById("tracker");
+const journalEl = document.getElementById("journal");
+const toastEl = document.getElementById("toast");
+const coinsEl = document.getElementById("coins");
 
 // The HTML-declared size is the game's logical viewport — captured before
 // three.js's renderer touches the canvas's width/height attributes (it sets
@@ -44,6 +48,21 @@ const endpoint = `${location.protocol === "https:" ? "wss" : "ws"}://${location.
 const params = new URLSearchParams(location.search);
 const name = params.get("name") ?? "";
 const colyseus = new Colyseus.Client(endpoint);
+
+// Quest progress follows this id across rooms, restarts and zones. It is only
+// a label the browser keeps — there are no accounts yet (see docs/INTEGRATION.md).
+const playerId = (() => {
+  try {
+    let id = localStorage.getItem("covenant-world:player");
+    if (!id) {
+      id = crypto.randomUUID?.() ?? Array.from({ length: 24 }, () => Math.floor(Math.random() * 36).toString(36)).join("");
+      localStorage.setItem("covenant-world:player", id);
+    }
+    return id;
+  } catch {
+    return undefined; // storage blocked: quests then last only this visit
+  }
+})();
 
 let room;
 let battleRoom = null;
@@ -398,6 +417,131 @@ function buildInteriorScene(terrainData, bundle, themeKey) {
   };
 }
 
+// ---------------------------------------------------------------- quests
+// The server owns quest state (server/src/quests.ts) and tells this client what
+// to show: a journal, the glyphs over quest-giving villagers, and the things
+// to pick up in this zone. All of it is for this player alone.
+let questState = { coins: 0, quests: [], markers: {}, items: [] };
+
+const questSheet = await loadSheet("quest", "quest");
+const QUEST_ITEM_FRAMES = { fruit: "quest_fruit", waterskin: "quest_waterskin", scroll: "quest_scroll", fish: "quest_fish", lamp: "quest_lamp" };
+const questItemMaterials = new Map();
+const questItems = new Map(); // item id -> { sprite, glow, shadow, x, z, phase, h }
+
+function questItemMaterial(item) {
+  let entry = questItemMaterials.get(item);
+  if (!entry) {
+    const frame = questSheet.frames[QUEST_ITEM_FRAMES[item]]?.frame;
+    if (!frame) return null;
+    entry = { material: billboardMaterial(questSheet.img, frame, questSheet.size), w: frame.w, h: frame.h };
+    questItemMaterials.set(item, entry);
+  }
+  return entry;
+}
+
+function removeQuestItem(id) {
+  const entry = questItems.get(id);
+  if (!entry) return;
+  scene.remove(entry.sprite, entry.glow, entry.shadow);
+  entry.glow.material.dispose();
+  entry.shadow.geometry.dispose();
+  entry.shadow.material.dispose();
+  questItems.delete(id);
+}
+
+function clearQuestItems() {
+  for (const id of [...questItems.keys()]) removeQuestItem(id);
+}
+
+/** Make the sprites on the ground match the list the server sent. */
+function setQuestItems(list) {
+  const wanted = new Set(list.map((item) => item.id));
+  for (const id of [...questItems.keys()]) if (!wanted.has(id)) removeQuestItem(id);
+
+  for (const item of list) {
+    if (questItems.has(item.id)) continue;
+    const def = questItemMaterial(item.item);
+    if (!def) continue;
+
+    const sprite = new THREE.Sprite(def.material);
+    sprite.scale.set(def.w * 1.4, def.h * 1.4, 1);
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: SHADOW_TEXTURE, color: 0xffe08a, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    glow.scale.set(46, 46, 1);
+    const shadow = makeShadowMesh(14);
+    scene.add(sprite, glow, shadow);
+    questItems.set(item.id, { sprite, glow, shadow, x: tileToPixel(item.tx), z: tileToPixel(item.ty), phase: Math.random() * 6.28, h: def.h * 1.4 });
+  }
+}
+
+/** Items hover and bob so they catch the eye among the flowers. */
+function updateQuestItems(now) {
+  const t = now / 1000;
+  for (const entry of questItems.values()) {
+    const bob = Math.sin(t * 2.4 + entry.phase) * 2.5;
+    entry.sprite.position.set(entry.x, entry.h / 2 + 9 + bob, entry.z);
+    entry.glow.position.set(entry.x, entry.h / 2 + 9 + bob, entry.z + 1);
+    entry.glow.material.opacity = 0.55 + 0.25 * Math.sin(t * 3.1 + entry.phase);
+    entry.shadow.position.set(entry.x, 0.5, entry.z + 4);
+  }
+}
+
+function applyQuestState(state) {
+  questState = state;
+  coinsEl.textContent = state.coins ? `◎ ${state.coins} shekels` : "";
+  setQuestItems(state.items ?? []);
+  renderTracker();
+  if (!journalEl.hidden) renderJournal();
+}
+
+const STATUS_LABEL = { ready: "Ready to turn in", active: "In progress", done: "Complete" };
+
+/** The compact list of what you're doing, always on screen. */
+function renderTracker() {
+  const open = questState.quests.filter((q) => q.status !== "done");
+  trackerEl.hidden = open.length === 0;
+  trackerEl.innerHTML = open
+    .map((q) => {
+      const detail = q.status === "ready" ? q.objective : q.progress ? `${q.progress.have}/${q.progress.goal} — ${q.objective}` : q.objective;
+      return `<div class="q ${q.status}"><strong>${escapeHtml(q.title)}</strong><span>${escapeHtml(detail)}</span></div>`;
+    })
+    .join("");
+}
+
+function renderJournal() {
+  const quests = questState.quests;
+  journalEl.innerHTML =
+    `<h2>Journal <span class="coins">${questState.coins} shekels</span></h2>` +
+    (quests.length
+      ? quests
+          .map(
+            (q) =>
+              `<div class="entry ${q.status}"><div class="head"><strong>${escapeHtml(q.title)}</strong><span class="badge">${STATUS_LABEL[q.status]}</span></div>` +
+              `<div class="summary">${escapeHtml(q.summary)}</div>` +
+              (q.status !== "done" ? `<div class="objective">${escapeHtml(q.objective)}${q.progress ? ` (${q.progress.have}/${q.progress.goal})` : ""}</div>` : "") +
+              `<div class="meta">From ${escapeHtml(q.giver)} · reward ${q.reward} shekels</div></div>`,
+          )
+          .join("")
+      : `<div class="empty">No quests yet. Speak with a villager who has a gold <b>!</b> over their head.</div>`) +
+    `<div class="more">[J] close</div>`;
+}
+
+function toggleJournal() {
+  hideDialogue();
+  journalEl.hidden = !journalEl.hidden;
+  if (!journalEl.hidden) renderJournal();
+}
+
+let toastTimer = 0;
+function showToast({ kind, text }) {
+  toastEl.hidden = false;
+  toastEl.className = `toast ${kind}`;
+  toastEl.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (toastEl.hidden = true), 4200);
+}
+
 // ======================================================================
 // Networking / input / game state — unchanged from the old renderer.
 // ======================================================================
@@ -443,6 +587,8 @@ async function connectToZone(zoneId, entry) {
   for (const sessionId of [...rendered.keys()]) removeRenderedEntry(sessionId);
   for (const id of [...renderedAnimals.keys()]) removeAnimalEntry(id);
   for (const id of [...renderedNpcs.keys()]) removeNpcEntry(id);
+  clearQuestItems();
+  questState = { ...questState, markers: {}, items: [] };
   hideDialogue();
   nearby = null;
   backToRoaming("");
@@ -457,7 +603,7 @@ async function connectToZone(zoneId, entry) {
   buildZoneScene(terrain, bundle, themeKey);
 
   try {
-    room = await colyseus.joinOrCreate("zone", { name, zoneId, entry });
+    room = await colyseus.joinOrCreate("zone", { name, zoneId, entry, playerId });
   } catch (error) {
     statusEl.textContent = `could not join: ${error.message}`;
     throw error;
@@ -495,6 +641,10 @@ async function connectToZone(zoneId, entry) {
     if (mode !== "battling") showNotice(outcome === "played" ? (won ? "you won" : "you lost") : `battle ${outcome}`);
   });
   room.onMessage("npc:talk", (speech) => showDialogue(speech));
+  room.onMessage("quest:state", applyQuestState);
+  room.onMessage("quest:toast", showToast);
+  // Handlers are in place; now the server can tell us where we stand.
+  room.send("quest:hello");
   room.onMessage("zone:travel", ({ zoneId: destination, entry: arrivalEdge }) => {
     // Held keys belong to the room we're leaving.
     for (const key of Object.keys(held)) held[key] = false;
@@ -527,7 +677,9 @@ function onKey(event) {
 
   if (event.type !== "keydown") return;
 
-  if (event.code === "KeyE" && mode === "roaming" && npcInFront()) {
+  if (event.code === "KeyJ" && mode === "roaming") {
+    toggleJournal();
+  } else if (event.code === "KeyE" && mode === "roaming" && npcInFront()) {
     room.send("talk");
   } else if (event.code === "KeyE" && mode === "roaming" && nearby) {
     room.send("challenge", { targetSessionId: nearby.sessionId });
@@ -889,6 +1041,7 @@ function removeNpcEntry(id) {
   entry.shadow.material.dispose();
   entry.label.remove();
   entry.bubble?.remove();
+  entry.marker?.remove();
   renderedNpcs.delete(id);
 }
 
@@ -964,6 +1117,8 @@ function updateNpcs(now) {
     entry.sprite.position.set(entry.x, pose.h / 2 + bob, entry.z);
     entry.shadow.position.set(entry.x, 0.5, entry.z + 6);
 
+    const glyph = questState.markers?.[id];
+
     // A glyph pops up over their head whenever the server says they've reacted.
     if (npc.emoteSeq !== entry.emoteSeq) {
       entry.emoteSeq = npc.emoteSeq;
@@ -983,13 +1138,33 @@ function updateNpcs(now) {
     }
     if (entry.bubble) {
       if (now < entry.bubbleUntil) {
-        const at = worldToScreen(entry.x, pose.h + bob + 30, entry.z);
+        const at = worldToScreen(entry.x, pose.h + bob + (glyph ? 62 : 30), entry.z);
         entry.bubble.style.left = `${at.x}px`;
         entry.bubble.style.top = `${at.y}px`;
         entry.bubble.style.display = at.behind ? "none" : "block";
       } else {
         entry.bubble.style.display = "none";
       }
+    }
+
+    // A quest glyph floats over anyone with business for you, until you've dealt with it.
+    if (glyph) {
+      if (!entry.marker) {
+        entry.marker = document.createElement("div");
+        labelsEl.appendChild(entry.marker);
+      }
+      if (entry.marker.textContent !== glyph) {
+        entry.marker.textContent = glyph;
+        entry.marker.className = `marker ${glyph === "…" ? "target" : "giver"}`;
+      }
+      const near = self && Math.hypot(self.x - entry.x, self.y - entry.z) < config.tileSize * 14;
+      const at = worldToScreen(entry.x, pose.h + bob + 36, entry.z);
+      entry.marker.style.left = `${at.x}px`;
+      entry.marker.style.top = `${at.y}px`;
+      entry.marker.style.display = near && !at.behind ? "block" : "none";
+    } else if (entry.marker) {
+      entry.marker.remove();
+      entry.marker = null;
     }
 
     // A name tag only when you're close enough to say hello.
@@ -1009,12 +1184,12 @@ function updateNpcs(now) {
   }
 }
 
-function showDialogue({ name: who, title, text }) {
+function showDialogue({ name: who, title, text, hint }) {
   dialogueEl.hidden = false;
   dialogueEl.innerHTML =
     `<div class="who">${escapeHtml(who)}<span class="title">${escapeHtml(title)}</span></div>` +
     `<div class="text">${escapeHtml(text)}</div>` +
-    `<div class="more">[E] keep talking · walk away to leave</div>`;
+    `<div class="more">${escapeHtml(hint ?? "[E] keep talking · walk away to leave")}</div>`;
   const self = room?.state?.players?.get(room.sessionId);
   dialogueFrom = self ? { tx: self.tx, ty: self.ty } : null;
   dialogueUntil = performance.now() + 10000;
@@ -1052,6 +1227,7 @@ function draw(now) {
   zoneScene.update(now, dt, { x: self?.x ?? zoneScene.width / 2, z: self?.y ?? zoneScene.height / 2 });
   updateAnimals(now);
   updateNpcs(now);
+  updateQuestItems(now);
 
   for (const [sessionId, entry] of rendered) updateCharacter3D(entry, sessionId, now);
 

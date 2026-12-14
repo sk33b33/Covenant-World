@@ -264,3 +264,28 @@ manual run's Hz to the decimal on a shared machine.
 Still open, roughly in order of how soon they'll bite: keeping a party in the
 same instance, the real TCG ruleset, persistence, and a load balancer in front
 of the process fleet.
+
+## Quests
+
+Villagers give quests (`server/src/quests.ts`). Two things make that possible:
+
+- **The cast is deterministic.** `planCast` seeds each zone's villagers —
+  names, looks, starting places — from the zone id, so every instance and
+  every process has the same people, and a quest can name one ("Hiram's
+  message for Naomi in Sarah's Tent"). Each zone's first villagers are forced
+  to the looks its quests need.
+- **Progress belongs to a player, not a session.** You change rooms every time
+  you walk through a door, so quest state lives in a ledger keyed by a player id
+  the client keeps in `localStorage` and sends when it joins. There are no
+  accounts yet, so that id is only a label (anyone can claim any id) —
+  `docs/INTEGRATION.md` describes where real identity slots in. The ledger is
+  in memory per process; set `QUEST_STORE_PATH` to also keep it in a JSON file
+  across restarts.
+
+Three objective types: *collect* things scattered over a zone (placed
+deterministically on reachable ground; each player sees and picks up only their
+own), *visit* a building (counted when you join its interior), and *talk* to a
+named person. Finishing one makes the giver ready to pay out. The server
+decides everything and sends the client a `quest:state` (journal, glyphs for
+villagers, items for this zone) and `quest:toast`s; the client only draws them
+and asks for the state once it is listening (`quest:hello`).

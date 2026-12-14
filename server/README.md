@@ -161,3 +161,13 @@ result, return — is real.
 Not built yet: keeping a party together in one instance, the actual card
 game, any connection to the portal. See
 [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md).
+
+## Quests
+
+`quests.ts` holds the quest definitions (twelve, two per zone), the per-player
+ledger, and the rules for offers, pickups, visits and turn-ins. Rooms call into
+it; the client gets a `quest:state` message (journal, villager glyphs, pickups
+for the current zone) and `quest:toast` messages. Progress is keyed by the
+`playerId` a client sends when joining. Set `QUEST_STORE_PATH` to persist the
+ledger to a JSON file; otherwise it lives in memory for the life of the
+process. See `docs/ARCHITECTURE.md` for the design and its limits.

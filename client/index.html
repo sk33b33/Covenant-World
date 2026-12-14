@@ -76,6 +76,54 @@
       #dialogue .text { margin-top: 4px; font-size: 15px; line-height: 1.4; }
       #dialogue .more { margin-top: 6px; color: #8b8068; font-size: 11px; text-align: right; }
       .label.npc { color: #cfe8ff; font-weight: 500; }
+      #coins { color: #ffe08a; font-weight: 600; }
+      /* Quest tracker, toast and journal. */
+      #tracker {
+        position: absolute; top: 12px; left: 12px; max-width: 260px;
+        display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+      }
+      #tracker .q {
+        padding: 6px 10px; border-radius: 6px; background: rgba(20, 16, 12, 0.78);
+        border-left: 3px solid #d8c48a; font-size: 12px; line-height: 1.35;
+      }
+      #tracker .q.ready { border-left-color: #8ee88e; }
+      #tracker .q strong { display: block; color: #ffe08a; }
+      #tracker .q.ready strong { color: #b8f0b8; }
+      #tracker .q span { color: #d8d0bc; }
+      #toast {
+        position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+        padding: 8px 16px; border-radius: 8px; background: rgba(20, 16, 12, 0.94);
+        border: 2px solid #d8c48a; color: #ffe08a; font-weight: 600; pointer-events: none;
+        animation: bubble-pop 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
+      }
+      #toast.completed { border-color: #8ee88e; color: #c8f4c8; }
+      #toast.ready { border-color: #8ee88e; }
+      #journal {
+        position: absolute; top: 24px; left: 24px; right: 24px; max-height: calc(100% - 48px); overflow: auto; padding: 16px 20px; border-radius: 10px;
+        background: rgba(20, 16, 12, 0.96); border: 2px solid #d8c48a; color: #f6ecd2;
+      }
+      #journal h2 { margin: 0 0 10px; font-size: 18px; color: #ffe08a; display: flex; justify-content: space-between; }
+      #journal .coins { font-size: 14px; color: #d8c48a; font-weight: 500; }
+      #journal .entry { padding: 10px 12px; margin-bottom: 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.05); }
+      #journal .entry.done { opacity: 0.6; }
+      #journal .head { display: flex; justify-content: space-between; gap: 10px; }
+      #journal .badge { font-size: 11px; color: #b8a878; }
+      #journal .entry.ready .badge { color: #8ee88e; }
+      #journal .summary { color: #d8d0bc; font-size: 13px; margin-top: 2px; }
+      #journal .objective { margin-top: 4px; color: #ffe08a; font-size: 13px; }
+      #journal .meta { margin-top: 4px; color: #8b8068; font-size: 11px; }
+      #journal .empty { color: #b8a878; }
+      #journal .more { margin-top: 10px; color: #8b8068; font-size: 11px; text-align: right; }
+      /* The glyph over a villager who has a quest for you. */
+      .marker {
+        position: absolute; transform: translate(-50%, -100%); width: 22px; height: 22px;
+        border-radius: 50%; text-align: center; font: 800 15px/20px ui-sans-serif, system-ui, sans-serif;
+        border: 2px solid #3a2a10; box-shadow: 0 0 10px rgba(255, 220, 120, 0.8);
+        animation: marker-bob 1.2s ease-in-out infinite alternate;
+      }
+      .marker.giver { background: #ffd24a; color: #3a2a10; }
+      .marker.target { background: #8ec8ff; color: #10243a; box-shadow: 0 0 10px rgba(140, 200, 255, 0.8); }
+      @keyframes marker-bob { from { margin-top: 0; } to { margin-top: -5px; } }
       /* The little glyph over a villager's head when they notice you. */
       .bubble {
         position: absolute;
@@ -154,17 +202,21 @@
       <span id="status">connecting…</span>
       <span id="population" class="muted"></span>
       <span id="room" class="muted"></span>
+      <span id="coins"></span>
     </div>
     <div id="stage-wrap">
       <canvas id="stage" width="800" height="600"></canvas>
       <div id="labels"></div>
       <div id="vignette"></div>
+      <div id="tracker" hidden></div>
+      <div id="toast" hidden></div>
+      <div id="journal" hidden></div>
       <div id="dialogue" hidden></div>
       <div id="prompt" hidden></div>
       <div id="overlay" hidden></div>
     </div>
     <footer class="muted">
-      WASD or arrow keys to walk. <kbd>E</kbd> talks to the villager you're facing, or challenges a player standing next to you. Walk up into a tent, cave or house to go inside.
+      WASD or arrow keys to walk. <kbd>E</kbd> talks to the villager you're facing (a gold <b>!</b> over their head means a quest), <kbd>J</kbd> opens your journal, or challenges a player standing next to you. Walk up into a tent, cave or house to go inside.
       Walk off the east edge to cross into the next zone. Open a second tab to see
       another player. Add <code>?name=Ash</code> to pick a name.
     </footer>

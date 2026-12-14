@@ -1,5 +1,5 @@
 import { schema, t, type SchemaType } from "@colyseus/schema";
-import { isWalkableTile, type TileMap } from "./terrain.js";
+import { hash, isWalkableTile, seededRandom, type Random, type TileMap } from "./terrain.js";
 import type { ZoneTheme } from "./zones.js";
 
 /**
@@ -324,6 +324,11 @@ type Brain = {
 export type Watcher = { id: string; name: string; tx: number; ty: number; inBattle: boolean };
 
 export type NpcSpec = {
+  /**
+   * Which zone this is (overworld id, or "<zone>:<structure>" for an interior).
+   * The cast is seeded from it, so every instance of a zone has the same people.
+   */
+  key: string;
   theme: ZoneTheme;
   /** Overworld zone id — picks the flavour lines, even indoors. */
   zoneId: string;
@@ -331,7 +336,84 @@ export type NpcSpec = {
   interior?: { kind: string; spots: { tx: number; ty: number }[] };
   /** Overworld only: tiles worth gathering around (the area in front of each door). */
   anchors?: { tx: number; ty: number }[];
+  /** Looks the first villagers must have — quest givers and the people quests send you to. */
+  forcedLooks?: string[];
 };
+
+/** One villager as planned, before it exists in any room. */
+export type CastMember = { id: string; look: string; name: string; tx: number; ty: number; stepMs: number; dir: "up" | "down" | "left" | "right"; startLine: number };
+
+/** Indoors, nobody lingers in a passage a player has to squeeze through. */
+function isOffLimitsTile(terrain: TileMap, reserved: Set<string>, tx: number, ty: number) {
+  if (reserved.has(`${tx}:${ty}`)) return true;
+  if (!terrain.interior) return false;
+  let open = 0;
+  for (const step of STEPS) if (isWalkableTile(terrain, tx + step.dx, ty + step.dy)) open++;
+  return open < 3;
+}
+
+/**
+ * Who lives in a zone, and where they start. Deterministic per zone key — the
+ * same names, looks and starting places in every instance and every process —
+ * because quests send you to people by name.
+ */
+export function planCast(terrain: TileMap, spec: NpcSpec, isBlocked: (tx: number, ty: number) => boolean = () => false): CastMember[] {
+  const random = seededRandom(hash(`cast:${spec.key}`));
+  const indoor = spec.interior;
+  const reserved = reservedTiles(terrain);
+  // Survivors only haunt the ruined world; prophets keep out of Eden.
+  const fits = (look: string) => (look !== "survivor" || spec.theme === "shadow") && (look !== "prophet" || spec.theme !== "light");
+  const looks = (indoor ? INDOOR_LOOKS[indoor.kind] ?? INDOOR_LOOKS.house : OUTDOOR_LOOKS[spec.theme] ?? OUTDOOR_LOOKS.light).filter(fits);
+  const forced = spec.forcedLooks ?? [];
+
+  const pool: { tx: number; ty: number }[] = [];
+  let count: number;
+
+  if (indoor) {
+    pool.push(...indoor.spots);
+    count = indoor.kind === "house" ? 2 + Math.round(random()) : 1 + Math.round(random());
+    shuffle(pool, random);
+  } else {
+    count = NPCS_PER_ZONE;
+    const walkable: { tx: number; ty: number }[] = [];
+    for (let ty = 0; ty < terrain.height; ty++) {
+      for (let tx = 0; tx < terrain.width; tx++) if (isWalkableTile(terrain, tx, ty)) walkable.push({ tx, ty });
+    }
+    // Half the villagers hang around buildings; the rest are just out and about.
+    const near = walkable.filter((tile) => (spec.anchors ?? []).some((a) => Math.abs(tile.tx - a.tx) <= 4 && Math.abs(tile.ty - a.ty) <= 4));
+    shuffle(near, random);
+    const rest = [...walkable];
+    shuffle(rest, random);
+    pool.push(...near.slice(0, Math.ceil(count / 2)), ...rest);
+  }
+  count = Math.max(count, forced.length);
+
+  const cast: CastMember[] = [];
+  const used = new Set<string>();
+  for (const spot of pool) {
+    if (cast.length >= count) break;
+    const key = `${spot.tx}:${spot.ty}`;
+    if (used.has(key) || isOffLimitsTile(terrain, reserved, spot.tx, spot.ty) || isBlocked(spot.tx, spot.ty)) continue;
+    // Not shoulder to shoulder with another villager.
+    if (cast.some((other) => Math.max(Math.abs(other.tx - spot.tx), Math.abs(other.ty - spot.ty)) < 3)) continue;
+    used.add(key);
+
+    const index = cast.length;
+    const look = forced[index] ?? looks[(index + Math.floor(random() * looks.length)) % looks.length];
+    const names = LOOKS[look].names;
+    cast.push({
+      id: `n${index}`,
+      look,
+      name: names[Math.floor(random() * names.length)],
+      tx: spot.tx,
+      ty: spot.ty,
+      stepMs: 380 + Math.floor(random() * 160),
+      dir: STEPS[Math.floor(random() * STEPS.length)].dir,
+      startLine: Math.floor(random() * 1000),
+    });
+  }
+  return cast;
+}
 
 /**
  * A zone's people and the little bit of AI that moves them: stand, maybe take a
@@ -358,69 +440,13 @@ export class NpcCrowd {
     spec: NpcSpec,
   ) {
     const indoor = spec.interior;
-    // Survivors only haunt the ruined world; prophets keep out of Eden.
-    const fits = (look: string) => (look !== "survivor" || spec.theme === "shadow") && (look !== "prophet" || spec.theme !== "light");
-    const looks = (indoor ? INDOOR_LOOKS[indoor.kind] ?? INDOOR_LOOKS.house : OUTDOOR_LOOKS[spec.theme] ?? OUTDOOR_LOOKS.light).filter(fits);
-
     this.reserved = reservedTiles(terrain);
 
-    const pool: { tx: number; ty: number }[] = [];
-    let count: number;
-
-    if (indoor) {
-      pool.push(...indoor.spots);
-      count = indoor.kind === "house" ? 2 + Math.round(Math.random()) : 1 + Math.round(Math.random());
-    } else {
-      count = NPCS_PER_ZONE;
-      for (let ty = 0; ty < terrain.height; ty++) {
-        for (let tx = 0; tx < terrain.width; tx++) if (isWalkableTile(terrain, tx, ty)) pool.push({ tx, ty });
-      }
-      // Half the villagers hang around buildings; the rest are just out and about.
-      const near: { tx: number; ty: number }[] = [];
-      for (const anchor of spec.anchors ?? []) {
-        for (const tile of pool) {
-          if (Math.abs(tile.tx - anchor.tx) <= 4 && Math.abs(tile.ty - anchor.ty) <= 4) near.push(tile);
-        }
-      }
-      shuffle(near);
-      pool.length = 0;
-      pool.push(...near.slice(0, Math.ceil(count / 2)));
-      const rest: { tx: number; ty: number }[] = [];
-      for (let ty = 0; ty < terrain.height; ty++) {
-        for (let tx = 0; tx < terrain.width; tx++) if (isWalkableTile(terrain, tx, ty)) rest.push({ tx, ty });
-      }
-      shuffle(rest);
-      pool.push(...rest);
-    }
-
-    if (indoor) shuffle(pool);
-
-    const used = new Set<string>();
-    let made = 0;
-    for (const spot of pool) {
-      if (made >= count) break;
-      const key = `${spot.tx}:${spot.ty}`;
-      if (used.has(key) || this.isOffLimits(spot.tx, spot.ty) || this.isBlocked(spot.tx, spot.ty)) continue;
-      // Not shoulder to shoulder with another villager.
-      if ([...this.npcs.values()].some((other) => Math.max(Math.abs(other.tx - spot.tx), Math.abs(other.ty - spot.ty)) < 3)) continue;
-      used.add(key);
-
-      const look = looks[(made + Math.floor(Math.random() * looks.length)) % looks.length];
-      const info = LOOKS[look];
-      const id = `n${made}`;
-      const stepMs = 380 + Math.floor(Math.random() * 160);
-
+    for (const member of planCast(terrain, spec, isBlocked)) {
+      const info = LOOKS[member.look];
       this.npcs.set(
-        id,
-        new Npc({
-          tx: spot.tx,
-          ty: spot.ty,
-          look,
-          title: info.title,
-          name: info.names[Math.floor(Math.random() * info.names.length)],
-          stepMs,
-          dir: STEPS[Math.floor(Math.random() * STEPS.length)].dir,
-        }),
+        member.id,
+        new Npc({ tx: member.tx, ty: member.ty, look: member.look, title: info.title, name: member.name, stepMs: member.stepMs, dir: member.dir }),
       );
 
       const extra = indoor ? INTERIOR_LINES[indoor.kind] ?? [] : [];
@@ -433,40 +459,45 @@ export class NpcCrowd {
         if (flavour[i]) mixed.push(flavour[i]);
       }
 
-      this.brains.set(id, {
-        homeX: spot.tx,
-        homeY: spot.ty,
+      this.brains.set(member.id, {
+        homeX: member.tx,
+        homeY: member.ty,
         leash: indoor ? LEASH_INDOORS : LEASH_OUTDOORS,
-        restless: indoor ? 0.25 : look === "child" ? 0.9 : look === "guard" ? 0.15 : 0.55,
+        restless: indoor ? 0.25 : member.look === "child" ? 0.9 : member.look === "guard" ? 0.15 : 0.55,
         stepEndsAt: 0,
         idleUntil: Date.now() + Math.random() * 4000,
         stepsLeft: 0,
         heading: STEPS[Math.floor(Math.random() * STEPS.length)],
         lines: mixed,
-        nextLine: Math.floor(Math.random() * mixed.length),
-        look,
+        nextLine: member.startLine % mixed.length,
+        look: member.look,
         watching: null,
         seen: new Map(),
         met: new Map(),
         approach: null,
       });
-      made++;
     }
   }
 
   /** Whether a tile is kept clear of villagers (see {@link reserved}), or too narrow to stand in. */
   isOffLimits(tx: number, ty: number) {
-    if (this.reserved.has(`${tx}:${ty}`)) return true;
-    if (!this.terrain.interior) return false;
-    // Indoors, nobody lingers in a passage a player has to squeeze through.
-    let open = 0;
-    for (const step of STEPS) if (isWalkableTile(this.terrain, tx + step.dx, ty + step.dy)) open++;
-    return open < 3;
+    return isOffLimitsTile(this.terrain, this.reserved, tx, ty);
   }
 
   /** Whether a tile is a doorstep or inside-door tile that nothing should block. */
   isReserved(tx: number, ty: number) {
     return this.reserved.has(`${tx}:${ty}`);
+  }
+
+  /** The id a villager has in this room ("n3"), stable across instances of the zone. */
+  idOf(npc: Npc) {
+    for (const [id, candidate] of this.npcs) if (candidate === npc) return id;
+    return undefined;
+  }
+
+  /** The tiles villagers started on, for keeping animals off them. */
+  startTiles() {
+    return [...this.npcs.values()].map((npc) => `${npc.tx}:${npc.ty}`);
   }
 
   npcAt(tx: number, ty: number, except?: Npc) {
@@ -482,7 +513,7 @@ export class NpcCrowd {
    * gets a first greeting by name, someone back after a while gets a welcome
    * back, and otherwise the conversation moves on to the next line.
    */
-  talk(npc: Npc, facing: "up" | "down" | "left" | "right", now: number, player: { id: string; name: string }) {
+  talk(npc: Npc, facing: "up" | "down" | "left" | "right", now: number, player: { id: string; name: string }, override?: string) {
     const id = [...this.npcs].find(([, candidate]) => candidate === npc)?.[0];
     const brain = id ? this.brains.get(id) : undefined;
     if (!brain) return undefined;
@@ -494,7 +525,10 @@ export class NpcCrowd {
 
     const memory = brain.met.get(player.id);
     let text: string;
-    if (!memory) {
+    if (override !== undefined) {
+      // Something specific to say — a quest — in place of the usual chat.
+      text = override;
+    } else if (!memory) {
       text = (FIRST_GREETING[brain.look] ?? "Hello, {name}.").replace("{name}", player.name);
     } else if (now - memory.last > RETURN_AFTER_MS) {
       text = (RETURN_GREETING[brain.look] ?? "Welcome back, {name}.").replace("{name}", player.name);
@@ -675,9 +709,9 @@ export class NpcCrowd {
   }
 }
 
-function shuffle<T>(items: T[]) {
+function shuffle<T>(items: T[], random: Random = Math.random) {
   for (let i = items.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     [items[i], items[j]] = [items[j], items[i]];
   }
 }

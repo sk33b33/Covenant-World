@@ -18,6 +18,10 @@ import { isWalkableTile, terrainAt, type TileMap } from "../terrain.js";
 import { getTileMap, interiorZoneId, resolveZone } from "../interiors.js";
 import { Animal, AnimalHerd } from "../animals.js";
 import { Npc, NpcCrowd, reservedTiles, type Watcher } from "../npcs.js";
+import {
+  cleanPlayerId, itemsFor, journalFor, ledger, markersFor, npcSpecFor, questCollect, questEnter, questTalk,
+  type PendingOffer, type PlayerProgress, type QuestEvent,
+} from "../quests.js";
 import type { BattleOptions, BattleResult } from "./BattleRoom.js";
 
 export const Player = schema(
@@ -120,6 +124,12 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
   /** Players already told to travel, so the crossing only fires once. */
   private departing = new Set<string>();
 
+  /** Who each session is, for quest progress that outlives the session. */
+  private playerIds = new Map<string, string>();
+
+  /** A quest offer each session has just heard and may accept by speaking again. */
+  private offers = new Map<string, PendingOffer>();
+
   onCreate(options?: { zoneId?: string }) {
     this.zone = resolveZone(options?.zoneId);
     this.terrain = getTileMap(this.zone);
@@ -136,30 +146,34 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
     this.state.width = this.zone.tiles.width;
     this.state.height = this.zone.tiles.height;
 
-    // Wildlife stays outdoors; people live in both.
+    // People first: their places are fixed by the zone, and wildlife then keeps
+    // off them. (Nobody is in the room yet, and there are no animals, so
+    // nothing can block them at this point.)
+    this.crowd = new NpcCrowd(
+      this.terrain,
+      (tx, ty) => this.isPlayerAt(tx, ty) || !!this.herd?.animalAt(tx, ty),
+      npcSpecFor(this.zone, this.terrain),
+    );
+    for (const [id, npc] of this.crowd.npcs) this.state.npcs.set(id, npc);
+
+    // Wildlife stays outdoors.
     this.herd = new AnimalHerd(
       this.terrain,
       this.zone.theme,
-      (tx, ty) => this.isPlayerAt(tx, ty) || !!this.crowd?.npcAt(tx, ty) || !!this.crowd?.isReserved(tx, ty),
+      (tx, ty) => this.isPlayerAt(tx, ty) || !!this.crowd.npcAt(tx, ty) || this.crowd.isReserved(tx, ty),
       this.zone.interior ? 0 : undefined,
-      reservedTiles(this.terrain),
+      new Set([...reservedTiles(this.terrain), ...this.crowd.startTiles()]),
     );
     for (const [id, animal] of this.herd.animals) this.state.animals.set(id, animal);
-
-    const overworldId = this.zone.interior?.parent ?? this.zone.id;
-    this.crowd = new NpcCrowd(this.terrain, (tx, ty) => this.isPlayerAt(tx, ty) || !!this.herd.animalAt(tx, ty), {
-      theme: this.zone.theme,
-      zoneId: overworldId,
-      interior: this.terrain.interior ? { kind: this.terrain.interior.kind, spots: this.terrain.interior.spots } : undefined,
-      anchors: this.terrain.structures.map((s) => ({ tx: s.tx, ty: s.ty + 1 })),
-    });
-    for (const [id, npc] of this.crowd.npcs) this.state.npcs.set(id, npc);
 
     this.onMessage("input", (client, message) => {
       this.heldInputs.set(client.sessionId, sanitizeInput(message));
     });
 
     this.onMessage("talk", (client) => this.onTalk(client));
+
+    // The client asks once it is listening; anything sent during onJoin could arrive before it is.
+    this.onMessage("quest:hello", (client) => this.sendQuestState(client));
 
     this.onMessage("challenge", (client, message) => {
       this.onChallenge(client, String(message?.targetSessionId ?? ""));
@@ -178,7 +192,7 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
     this.presence.unsubscribe(battleResultTopic(this.roomId), this.onBattleResolved);
   }
 
-  onJoin(client: Client, options?: { name?: string; entry?: string }) {
+  onJoin(client: Client, options?: { name?: string; entry?: string; playerId?: string }) {
     const player = new Player({
       ...this.spawnPoint(options?.entry),
       name: sanitizeName(options?.name, `Player ${this.clients.length}`),
@@ -193,6 +207,12 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
     client.view = new StateView();
     client.view.add(player);
     this.visible.set(client.sessionId, new Set([client.sessionId]));
+
+    // Quest progress belongs to the player, not the session: a missing or
+    // malformed id just means progress that won't follow them anywhere.
+    this.playerIds.set(client.sessionId, cleanPlayerId(options?.playerId) ?? `anon-${client.sessionId}`);
+    // Stepping through a door counts as visiting the building.
+    if (this.zone.interior) this.applyQuestEvents(client, questEnter(this.progressOf(client.sessionId), this.zone.id));
   }
 
   onLeave(client: Client) {
@@ -204,6 +224,8 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
     this.departing.delete(client.sessionId);
     this.cancelChallengesInvolving(client.sessionId);
     this.crowd.forget(client.sessionId);
+    this.playerIds.delete(client.sessionId);
+    this.offers.delete(client.sessionId);
     client.view?.clear();
   }
 
@@ -323,6 +345,33 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
 
     // Stepping onto the doormat inside a building walks you back out.
     if (this.zone.interior && terrainAt(this.terrain, tx, ty) === "door") this.leaveInterior(sessionId);
+
+    // Anything of yours that lies on this tile — see quests.ts.
+    const client = this.clients.getById(sessionId);
+    if (client && !this.zone.interior) {
+      const events = questCollect(this.progressOf(sessionId), this.zone.id, tx, ty);
+      if (events.length) this.applyQuestEvents(client, events);
+    }
+  }
+
+  private progressOf(sessionId: string): PlayerProgress {
+    return ledger.get(this.playerIds.get(sessionId) ?? `anon-${sessionId}`);
+  }
+
+  /** Everything the client shows about this player's quests, for the room they're in. */
+  private sendQuestState(client: Client) {
+    const progress = this.progressOf(client.sessionId);
+    client.send("quest:state", {
+      ...journalFor(progress),
+      markers: markersFor(progress, this.zone.id),
+      items: this.zone.interior ? [] : itemsFor(progress, this.zone.id),
+    });
+  }
+
+  private applyQuestEvents(client: Client, events: QuestEvent[]) {
+    if (!events.length) return;
+    this.sendQuestState(client);
+    for (const event of events) client.send("quest:toast", { kind: event.kind, text: event.text });
   }
 
   private tryEnterStructure(sessionId: string, player: Player, tx: number, ty: number) {
@@ -359,8 +408,21 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
     const npc = this.crowd.npcAt(player.tx + step.dx, player.ty + step.dy);
     if (!npc) return;
 
-    const spoken = this.crowd.talk(npc, direction, Date.now(), { id: client.sessionId, name: player.name });
-    if (spoken) client.send("npc:talk", spoken);
+    const now = Date.now();
+    const npcId = this.crowd.idOf(npc);
+
+    // A quest may have something to say; otherwise they chat as usual.
+    const quest = npcId
+      ? questTalk(this.progressOf(client.sessionId), this.offers.get(client.sessionId), this.zone.id, npcId, now)
+      : null;
+    if (quest) {
+      if (quest.pending) this.offers.set(client.sessionId, quest.pending);
+      else this.offers.delete(client.sessionId);
+    }
+
+    const spoken = this.crowd.talk(npc, direction, now, { id: client.sessionId, name: player.name }, quest?.text);
+    if (spoken) client.send("npc:talk", { ...spoken, hint: quest?.hint });
+    if (quest) this.applyQuestEvents(client, quest.events);
   }
 
   /** Walking into an edge that leads somewhere hands the client off to that zone. */
