@@ -14,8 +14,10 @@ import {
   battleResultTopic,
 } from "../config.js";
 import { OPPOSITE_EDGE, getZone, isValidEntry, type Edge, type ZoneDefinition } from "../zones.js";
-import { buildTileMap, isWalkableTile, type TileMap } from "../terrain.js";
+import { isWalkableTile, terrainAt, type TileMap } from "../terrain.js";
+import { getTileMap, interiorZoneId, resolveZone } from "../interiors.js";
 import { Animal, AnimalHerd } from "../animals.js";
+import { Npc, NpcCrowd, reservedTiles } from "../npcs.js";
 import type { BattleOptions, BattleResult } from "./BattleRoom.js";
 
 export const Player = schema(
@@ -47,6 +49,8 @@ export const ZoneState = schema(
      * receives all of them rather than running them through visibility.
      */
     animals: t.map(Animal),
+    /** Villagers, likewise sent to everyone. */
+    npcs: t.map(Npc),
     /** Everyone in this instance, not just those visible — the map no longer says. */
     population: t.number().default(0),
     zoneId: t.string().default(""),
@@ -98,10 +102,13 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
 
   /** Which zone this instance is one of. Several instances of it may be running. */
   private zone: ZoneDefinition = getZone(undefined);
-  private terrain: TileMap = buildTileMap(this.zone);
+  private terrain: TileMap = getTileMap(this.zone);
 
   /** The zone's wildlife — solid, so players and animals never share a tile. */
   private herd!: AnimalHerd;
+
+  /** Its people — solid, talkable, some of them indoors. */
+  private crowd!: NpcCrowd;
 
   /** Step and turn timing per player. */
   private motion = new Map<string, Motion>();
@@ -110,8 +117,8 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
   private departing = new Set<string>();
 
   onCreate(options?: { zoneId?: string }) {
-    this.zone = getZone(options?.zoneId);
-    this.terrain = buildTileMap(this.zone);
+    this.zone = resolveZone(options?.zoneId);
+    this.terrain = getTileMap(this.zone);
 
     // The matchmaker filters on this, so a player asking for "meadow" is only
     // ever offered a meadow instance.
@@ -125,12 +132,30 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
     this.state.width = this.zone.tiles.width;
     this.state.height = this.zone.tiles.height;
 
-    this.herd = new AnimalHerd(this.terrain, this.zone.theme, (tx, ty) => this.isPlayerAt(tx, ty));
+    // Wildlife stays outdoors; people live in both.
+    this.herd = new AnimalHerd(
+      this.terrain,
+      this.zone.theme,
+      (tx, ty) => this.isPlayerAt(tx, ty) || !!this.crowd?.npcAt(tx, ty) || !!this.crowd?.isReserved(tx, ty),
+      this.zone.interior ? 0 : undefined,
+      reservedTiles(this.terrain),
+    );
     for (const [id, animal] of this.herd.animals) this.state.animals.set(id, animal);
+
+    const overworldId = this.zone.interior?.parent ?? this.zone.id;
+    this.crowd = new NpcCrowd(this.terrain, (tx, ty) => this.isPlayerAt(tx, ty) || !!this.herd.animalAt(tx, ty), {
+      theme: this.zone.theme,
+      zoneId: overworldId,
+      interior: this.terrain.interior ? { kind: this.terrain.interior.kind, spots: this.terrain.interior.spots } : undefined,
+      anchors: this.terrain.structures.map((s) => ({ tx: s.tx, ty: s.ty + 1 })),
+    });
+    for (const [id, npc] of this.crowd.npcs) this.state.npcs.set(id, npc);
 
     this.onMessage("input", (client, message) => {
       this.heldInputs.set(client.sessionId, sanitizeInput(message));
     });
+
+    this.onMessage("talk", (client) => this.onTalk(client));
 
     this.onMessage("challenge", (client, message) => {
       this.onChallenge(client, String(message?.targetSessionId ?? ""));
@@ -183,6 +208,18 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
    */
   private spawnPoint(entry?: string) {
     const { width, height } = this.zone.tiles;
+
+    // Coming in through a building's door, or back out onto its doorstep.
+    // Either way the server picks the tile — the client only names the door.
+    if (entry === "door" && this.terrain.interior) {
+      const { door } = this.terrain.interior;
+      return this.nearestWalkable({ tx: door.tx, ty: door.ty - 1 });
+    }
+    if (typeof entry === "string" && entry.startsWith("struct:")) {
+      const structure = this.terrain.structures.find((s) => s.id === entry.slice("struct:".length));
+      if (structure) return this.nearestWalkable({ tx: structure.tx, ty: structure.ty + 1 });
+    }
+
     const jitter = () => Math.round((Math.random() - 0.5) * SPAWN_SPREAD_TILES);
     const middleX = clamp(Math.floor(width / 2) + jitter(), 0, width - 1);
     const middleY = clamp(Math.floor(height / 2) + jitter(), 0, height - 1);
@@ -216,7 +253,7 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
 
   /** Whether a player may stand on this tile. The client draws from the same map. */
   private isWalkable(tx: number, ty: number) {
-    return isWalkableTile(this.terrain, tx, ty) && !this.herd.animalAt(tx, ty);
+    return isWalkableTile(this.terrain, tx, ty) && !this.herd.animalAt(tx, ty) && !this.crowd.npcAt(tx, ty);
   }
 
   /** Players hold the tile they're on, or — mid-step — the one they're stepping onto. */
@@ -268,12 +305,57 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
       return;
     }
 
-    if (!this.isWalkable(tx, ty)) return;
+    if (!this.isWalkable(tx, ty)) {
+      // Walking up into a building's door, from the tile in front of it, goes inside.
+      if (direction === "up") this.tryEnterStructure(sessionId, player, tx, ty);
+      return;
+    }
 
     player.tx = tx;
     player.ty = ty;
     player.moving = true;
     motion.stepEndsAt = now + STEP_DURATION_MS;
+
+    // Stepping onto the doormat inside a building walks you back out.
+    if (this.zone.interior && terrainAt(this.terrain, tx, ty) === "door") this.leaveInterior(sessionId);
+  }
+
+  private tryEnterStructure(sessionId: string, player: Player, tx: number, ty: number) {
+    if (this.departing.has(sessionId) || player.inBattle) return;
+
+    const structure = this.terrain.structures.find((s) => s.tx === tx && s.ty === ty);
+    if (!structure || player.tx !== tx || player.ty !== ty + 1) return;
+
+    this.departing.add(sessionId);
+    this.clients
+      .getById(sessionId)
+      ?.send("zone:travel", { zoneId: interiorZoneId(this.zone.id, structure.id), entry: "door" });
+  }
+
+  private leaveInterior(sessionId: string) {
+    const interior = this.zone.interior;
+    if (!interior || this.departing.has(sessionId)) return;
+
+    this.departing.add(sessionId);
+    this.clients
+      .getById(sessionId)
+      ?.send("zone:travel", { zoneId: interior.parent, entry: `struct:${interior.structureId}` });
+  }
+
+  /** Talking to whoever you're facing: they turn to you and say their next line. */
+  private onTalk(client: Client) {
+    const player = this.state.players.get(client.sessionId);
+    if (!player || player.inBattle || player.moving) return;
+
+    const direction = player.dir as Direction;
+    const step = STEPS[direction];
+    if (!step) return;
+
+    const npc = this.crowd.npcAt(player.tx + step.dx, player.ty + step.dy);
+    if (!npc) return;
+
+    const spoken = this.crowd.talk(npc, direction, Date.now());
+    if (spoken) client.send("npc:talk", spoken);
   }
 
   /** Walking into an edge that leads somewhere hands the client off to that zone. */
@@ -462,6 +544,7 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
 
     // After players, so a tile a player just claimed this tick is already theirs.
     this.herd.update(now);
+    this.crowd.update(now);
   }
 }
 

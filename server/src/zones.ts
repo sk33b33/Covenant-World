@@ -16,6 +16,13 @@ export type ZoneDefinition = {
   tiles: { width: number; height: number };
   /** Which zone lies beyond each edge. An edge with no entry here is a wall. */
   exits: Partial<Record<Edge, string>>;
+  /**
+   * Set on the inside of a building. Interiors are zones too — the same room
+   * class runs them — but are generated from their structure (interiors.ts),
+   * live under ids like "genesis:s0", and are left through their door rather
+   * than an edge.
+   */
+  interior?: { parent: string; structureId: string; kind: "tent" | "cave" | "house" };
 };
 
 /**

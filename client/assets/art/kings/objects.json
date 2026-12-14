@@ -40,9 +40,49 @@
     "h": 60
    }
   },
-  "obj_tent": {
+  "obj_rock_b": {
+   "frame": {
+    "x": 90,
+    "y": 0,
+    "w": 46,
+    "h": 60
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 46,
+    "h": 60
+   },
+   "sourceSize": {
+    "w": 46,
+    "h": 60
+   }
+  },
+  "obj_rock_c": {
    "frame": {
     "x": 0,
+    "y": 61,
+    "w": 46,
+    "h": 60
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 46,
+    "h": 60
+   },
+   "sourceSize": {
+    "w": 46,
+    "h": 60
+   }
+  },
+  "obj_tent": {
+   "frame": {
+    "x": 47,
     "y": 61,
     "w": 46,
     "h": 48
@@ -62,7 +102,7 @@
   },
   "obj_cave": {
    "frame": {
-    "x": 47,
+    "x": 94,
     "y": 61,
     "w": 46,
     "h": 44
@@ -86,8 +126,8 @@
   "image": "objects.png",
   "format": "RGBA8888",
   "size": {
-   "w": 93,
-   "h": 109
+   "w": 140,
+   "h": 121
   },
   "scale": "1"
  }

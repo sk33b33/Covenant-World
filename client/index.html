@@ -57,6 +57,25 @@
         background: rgba(17, 21, 28, 0.85);
         white-space: nowrap;
       }
+      /* Conversation box — shown when you talk to a villager. */
+      #dialogue {
+        position: absolute;
+        left: 50%;
+        bottom: 56px;
+        width: min(560px, calc(100% - 32px));
+        transform: translateX(-50%);
+        padding: 10px 14px 12px;
+        border-radius: 8px;
+        background: rgba(20, 16, 12, 0.92);
+        border: 2px solid #d8c48a;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+        color: #f6ecd2;
+      }
+      #dialogue .who { font-weight: 700; color: #ffe08a; }
+      #dialogue .title { color: #b8a878; font-weight: 400; margin-left: 6px; font-size: 12px; }
+      #dialogue .text { margin-top: 4px; font-size: 15px; line-height: 1.4; }
+      #dialogue .more { margin-top: 6px; color: #8b8068; font-size: 11px; text-align: right; }
+      .label.npc { color: #cfe8ff; font-weight: 500; }
       #overlay {
         position: absolute;
         inset: 0;
@@ -112,11 +131,12 @@
       <canvas id="stage" width="800" height="600"></canvas>
       <div id="labels"></div>
       <div id="vignette"></div>
+      <div id="dialogue" hidden></div>
       <div id="prompt" hidden></div>
       <div id="overlay" hidden></div>
     </div>
     <footer class="muted">
-      WASD or arrow keys to walk, <kbd>E</kbd> to challenge a player you're standing next to.
+      WASD or arrow keys to walk. <kbd>E</kbd> talks to the villager you're facing, or challenges a player standing next to you. Walk up into a tent, cave or house to go inside.
       Walk off the east edge to cross into the next zone. Open a second tab to see
       another player. Add <code>?name=Ash</code> to pick a name.
     </footer>

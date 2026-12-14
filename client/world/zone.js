@@ -4,6 +4,7 @@ import { buildGround } from "./ground.js";
 import { FLORA_KINDS, scatterFlora } from "./flora.js";
 import { createClouds, createGlowLayer, createParticles, createWaterOverlay } from "./atmosphere.js";
 import { createFauna } from "./fauna.js";
+import { hash2 } from "./noise.js";
 
 // Everything that makes up one zone's scenery, built once when you arrive:
 // the ground, the solid objects the server also knows about (trees, rocks,
@@ -33,6 +34,24 @@ const OBJECT_GLOWS = {
     { at: [18, 23.5], color: 0xff5a36, size: 30 }, { at: [27.5, 26], color: 0xff5a36, size: 26 },
     { at: [9.5, 28.5], color: 0xff5a36, size: 24 },
   ],
+};
+
+// A few zones draw one kind of tile as several variants, picked per tile, so a
+// street of identical buildings doesn't read as copy-paste.
+const OBJECT_VARIANTS = {
+  "earth:rock": ["obj_rock", "obj_rock", "obj_rock_b", "obj_rock_c"],
+};
+
+// Enterable structures: lit doorways, windows and torches, in each sprite's own
+// design coordinates ([x, y], colour, halo size). Keyed "kind:theme" or "kind".
+const STRUCTURE_GLOWS = {
+  tent: [{ at: [50, 73], color: 0xffa050, size: 64 }, { at: [24, 49], color: 0xffd070, size: 34 }],
+  cave: [{ at: [80, 91], color: 0xffa050, size: 92 }, { at: [38, 52], color: 0xff9a50, size: 46 }, { at: [122, 52], color: 0xff9a50, size: 46 }],
+  house: [{ at: [28, 72], color: 0xffd070, size: 44 }, { at: [76, 72], color: 0xffd070, size: 44 }],
+  "cave:water": [{ at: [80, 91], color: 0x6aa8a0, size: 92 }, { at: [38, 52], color: 0xff9a50, size: 52 }, { at: [122, 52], color: 0xff9a50, size: 52 }],
+  "cave:spirit": [{ at: [80, 91], color: 0xb89a60, size: 86 }, { at: [38, 52], color: 0xff9a50, size: 52 }, { at: [122, 52], color: 0xff9a50, size: 52 }],
+  "cave:shadow": [{ at: [80, 91], color: 0xe0523a, size: 100 }, { at: [38, 52], color: 0xff6a3a, size: 52 }, { at: [122, 52], color: 0xff6a3a, size: 52 }],
+  "house:shadow": [{ at: [28, 72], color: 0xff5a36, size: 40 }, { at: [76, 72], color: 0xff5a36, size: 40 }],
 };
 
 const THEME_WATER = {
@@ -96,17 +115,20 @@ export function buildZone({ terrainData, bundle, themeKey, config, tileAt, tileN
   group.add(border);
 
   // ---------------------------------------------------------------- solid objects
-  const buckets = Object.fromEntries(OBJECT_KINDS.map((kind) => [kind, []]));
+  const buckets = new Map(); // frame name -> { kind, items }
   for (let ty = 0; ty < terrainData.height; ty++) {
     for (let tx = 0; tx < terrainData.width; tx++) {
       const kind = tileAt(tx, ty);
-      if (buckets[kind]) buckets[kind].push({ x: tileToPixel(tx), z: tileToPixel(ty) });
+      if (!OBJECT_KINDS.includes(kind)) continue;
+      const variants = OBJECT_VARIANTS[`${themeKey}:${kind}`] ?? [OBJECT_FRAMES[kind]];
+      const frameName = variants[Math.floor(hash2(tx, ty, 21) * variants.length)];
+      if (!buckets.has(frameName)) buckets.set(frameName, { kind, items: [] });
+      buckets.get(frameName).items.push({ x: tileToPixel(tx), z: tileToPixel(ty) });
     }
   }
 
-  for (const kind of OBJECT_KINDS) {
-    const items = buckets[kind];
-    const frame = bundle.objects.frames[OBJECT_FRAMES[kind]]?.frame;
+  for (const [frameName, { kind, items }] of buckets) {
+    const frame = bundle.objects.frames[frameName]?.frame;
     if (!items.length || !frame) continue;
 
     group.add(
@@ -130,6 +152,35 @@ export function buildZone({ terrainData, bundle, themeKey, config, tileAt, tileN
         glows.push({ position: billboardPoint(centre, ox, oy), color: spot.color, size: spot.size });
       }
     }
+  }
+
+  // ---------------------------------------------------------------- structures
+  // Tents, caves and houses you can walk into. Each stands over its solid
+  // footprint, centred on its door tile; the server decides what's inside.
+  const structureFrames = new Map();
+  for (const structure of terrainData.structures ?? []) {
+    const frameName = `str_${structure.kind}_${themeKey}`;
+    const frame = bundle.structures.frames[frameName]?.frame;
+    if (!frame) continue;
+    if (!structureFrames.has(frameName)) structureFrames.set(frameName, { frame, kind: structure.kind, items: [] });
+
+    const x = tileToPixel(structure.tx);
+    const z = (structure.ty + 0.6) * size;
+    structureFrames.get(frameName).items.push({ x, z });
+    shadowItems.push({ x: x + 3, z: z + 6, w: frame.w * 0.96, d: 30 });
+
+    const spots = STRUCTURE_GLOWS[`${structure.kind}:${themeKey}`] ?? STRUCTURE_GLOWS[structure.kind] ?? [];
+    const centre = new THREE.Vector3(x, frame.h / 2, z);
+    for (const spot of spots) {
+      glows.push({
+        position: billboardPoint(centre, spot.at[0] + 1 - frame.w / 2, frame.h / 2 - (spot.at[1] + 1)),
+        color: spot.color,
+        size: spot.size,
+      });
+    }
+  }
+  for (const { frame, items } of structureFrames.values()) {
+    group.add(buildBillboardLayer({ img: bundle.structures.img, frame, sheetSize: bundle.structures.size, items, sway: 0, base: 0.86 }));
   }
 
   // ---------------------------------------------------------------- flora

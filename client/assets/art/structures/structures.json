@@ -1,0 +1,374 @@
+{
+ "frames": {
+  "str_tent_light": {
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 102,
+    "h": 86
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 102,
+    "h": 86
+   },
+   "sourceSize": {
+    "w": 102,
+    "h": 86
+   }
+  },
+  "str_tent_fire": {
+   "frame": {
+    "x": 103,
+    "y": 0,
+    "w": 102,
+    "h": 86
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 102,
+    "h": 86
+   },
+   "sourceSize": {
+    "w": 102,
+    "h": 86
+   }
+  },
+  "str_tent_earth": {
+   "frame": {
+    "x": 206,
+    "y": 0,
+    "w": 102,
+    "h": 86
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 102,
+    "h": 86
+   },
+   "sourceSize": {
+    "w": 102,
+    "h": 86
+   }
+  },
+  "str_tent_spirit": {
+   "frame": {
+    "x": 309,
+    "y": 0,
+    "w": 102,
+    "h": 86
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 102,
+    "h": 86
+   },
+   "sourceSize": {
+    "w": 102,
+    "h": 86
+   }
+  },
+  "str_tent_water": {
+   "frame": {
+    "x": 412,
+    "y": 0,
+    "w": 102,
+    "h": 86
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 102,
+    "h": 86
+   },
+   "sourceSize": {
+    "w": 102,
+    "h": 86
+   }
+  },
+  "str_tent_shadow": {
+   "frame": {
+    "x": 0,
+    "y": 87,
+    "w": 102,
+    "h": 86
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 102,
+    "h": 86
+   },
+   "sourceSize": {
+    "w": 102,
+    "h": 86
+   }
+  },
+  "str_cave_light": {
+   "frame": {
+    "x": 103,
+    "y": 87,
+    "w": 162,
+    "h": 102
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 102
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 102
+   }
+  },
+  "str_cave_fire": {
+   "frame": {
+    "x": 266,
+    "y": 87,
+    "w": 162,
+    "h": 102
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 102
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 102
+   }
+  },
+  "str_cave_earth": {
+   "frame": {
+    "x": 429,
+    "y": 87,
+    "w": 162,
+    "h": 102
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 102
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 102
+   }
+  },
+  "str_cave_spirit": {
+   "frame": {
+    "x": 592,
+    "y": 87,
+    "w": 162,
+    "h": 102
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 102
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 102
+   }
+  },
+  "str_cave_water": {
+   "frame": {
+    "x": 0,
+    "y": 190,
+    "w": 162,
+    "h": 102
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 102
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 102
+   }
+  },
+  "str_cave_shadow": {
+   "frame": {
+    "x": 163,
+    "y": 190,
+    "w": 162,
+    "h": 102
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 102
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 102
+   }
+  },
+  "str_house_light": {
+   "frame": {
+    "x": 326,
+    "y": 190,
+    "w": 106,
+    "h": 106
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 106,
+    "h": 106
+   },
+   "sourceSize": {
+    "w": 106,
+    "h": 106
+   }
+  },
+  "str_house_fire": {
+   "frame": {
+    "x": 433,
+    "y": 190,
+    "w": 106,
+    "h": 106
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 106,
+    "h": 106
+   },
+   "sourceSize": {
+    "w": 106,
+    "h": 106
+   }
+  },
+  "str_house_earth": {
+   "frame": {
+    "x": 540,
+    "y": 190,
+    "w": 106,
+    "h": 106
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 106,
+    "h": 106
+   },
+   "sourceSize": {
+    "w": 106,
+    "h": 106
+   }
+  },
+  "str_house_spirit": {
+   "frame": {
+    "x": 0,
+    "y": 297,
+    "w": 106,
+    "h": 106
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 106,
+    "h": 106
+   },
+   "sourceSize": {
+    "w": 106,
+    "h": 106
+   }
+  },
+  "str_house_water": {
+   "frame": {
+    "x": 107,
+    "y": 297,
+    "w": 106,
+    "h": 106
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 106,
+    "h": 106
+   },
+   "sourceSize": {
+    "w": 106,
+    "h": 106
+   }
+  },
+  "str_house_shadow": {
+   "frame": {
+    "x": 214,
+    "y": 297,
+    "w": 106,
+    "h": 106
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 106,
+    "h": 106
+   },
+   "sourceSize": {
+    "w": 106,
+    "h": 106
+   }
+  }
+ },
+ "meta": {
+  "app": "pxl",
+  "image": "structures.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 754,
+   "h": 403
+  },
+  "scale": "1"
+ }
+}

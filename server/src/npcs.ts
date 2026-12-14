@@ -1,0 +1,485 @@
+import { schema, t, type SchemaType } from "@colyseus/schema";
+import { isWalkableTile, type TileMap } from "./terrain.js";
+import type { ZoneTheme } from "./zones.js";
+
+/**
+ * People. Like the wildlife they are server state, so they can be solid and
+ * everyone in a zone sees the same villagers in the same places. Unlike
+ * animals they have names, can be talked to, and some of them live indoors.
+ */
+export const Npc = schema(
+  {
+    tx: t.uint16(),
+    ty: t.uint16(),
+    /** Which sprite set the client draws — see art/npcs.px.js. */
+    look: t.string(),
+    name: t.string(),
+    /** Shown in the dialogue box ("Shepherd", "Weaver"…). */
+    title: t.string(),
+    /** up | down | left | right — NPCs have four facings, like players. */
+    dir: t.string().default("down"),
+    moving: t.boolean().default(false),
+    stepMs: t.uint16().default(450),
+  },
+  "Npc",
+);
+export type Npc = SchemaType<typeof Npc>;
+
+type LookInfo = { title: string; names: string[]; lines: string[] };
+
+const MEN = ["Eli", "Reuben", "Asher", "Micah", "Ezra", "Caleb", "Nathan", "Amos", "Boaz", "Gideon", "Silas", "Levi", "Jesse", "Joel", "Obed", "Seth", "Enoch", "Tobias", "Jared", "Hiram", "Ithiel", "Jonah"];
+const WOMEN = ["Ruth", "Naomi", "Miriam", "Leah", "Rachel", "Tamar", "Hannah", "Esther", "Dinah", "Lydia", "Martha", "Abigail", "Rhoda", "Keturah", "Orpah", "Zillah", "Bithiah"];
+const KIDS = ["Samuel", "Tirzah", "Benji", "Ada", "Joash", "Mara", "Timon", "Jael", "Eliab", "Shua"];
+
+/** Every look the client has art for. Keep in sync with art/npcs.px.js. */
+export const LOOKS: Record<string, LookInfo> = {
+  shepherd: {
+    title: "Shepherd",
+    names: MEN,
+    lines: [
+      "Have you seen my sheep? One wandered off at dawn.",
+      "A good shepherd knows every voice in the flock, and they know his.",
+      "The pastures are green this season. I give thanks for that.",
+      "Mind the lambs. They do not look where they are going.",
+    ],
+  },
+  farmer: {
+    title: "Farmer",
+    names: MEN,
+    lines: [
+      "Sow in tears, reap in joy — so my father used to say.",
+      "The soil is kind this year, if the rain holds.",
+      "I leave the corners of the field unharvested, for the hungry.",
+      "You walk far for one so lightly packed. Water?",
+    ],
+  },
+  merchant: {
+    title: "Merchant",
+    names: MEN,
+    lines: [
+      "Honest weights and honest measures! Nothing else sells twice.",
+      "Spices from the east, cloth from the coast. What are you after?",
+      "I would sell you something, but I think you are only looking.",
+      "Caravans are late again. The roads are not what they were.",
+    ],
+  },
+  elder: {
+    title: "Elder",
+    names: MEN,
+    lines: [
+      "I have seen many seasons turn. The old stories are still true.",
+      "Sit a while. Nobody has told me a new story in days.",
+      "Remember where you come from, and you will know where to go.",
+      "Hurry is a young man's sickness. The road will be there tomorrow.",
+    ],
+  },
+  child: {
+    title: "Child",
+    names: KIDS,
+    lines: [
+      "Race you to the big tree! ...Actually no, I'm tired.",
+      "I found a really good rock. Want to see? ...It's gone.",
+      "Mama says not to talk to strangers. Are you a stranger?",
+      "Did you see the animals? I named them all.",
+    ],
+  },
+  woman: {
+    title: "Villager",
+    names: WOMEN,
+    lines: [
+      "The well is the best place to hear the news. Or make it.",
+      "I am weaving a cloak for the cold months. Slowly.",
+      "Travellers always look tired. Come, have some bread.",
+      "If you see my son, tell him supper is nearly ready.",
+    ],
+  },
+  guard: {
+    title: "Guard",
+    names: MEN,
+    lines: [
+      "Move along, friend. Nothing to see here.",
+      "I keep the gate. Whatever happens beyond it, happens beyond it.",
+      "No trouble tonight, please. I was promised a quiet shift.",
+      "Stay on the roads after dark. That is all I will say.",
+    ],
+  },
+  priest: {
+    title: "Priest",
+    names: MEN,
+    lines: [
+      "Peace be with you, traveller.",
+      "The lamps are lit, and the doors are open to anyone who knocks.",
+      "Come in out of the sun, if you wish. Or stay and listen.",
+      "The old law was a tutor. We are still learning what it taught.",
+    ],
+  },
+  fisher: {
+    title: "Fisherman",
+    names: MEN,
+    lines: [
+      "We fished all night and caught nothing. Typical.",
+      "The lake is calm in the morning. Don't trust it by noon.",
+      "Mend the nets, mend the boat, mend your temper. Daily.",
+      "Come back at dawn. I'll show you where the fish are hiding.",
+    ],
+  },
+  prophet: {
+    title: "Prophet",
+    names: MEN,
+    lines: [
+      "I do not say my own words. I only carry them.",
+      "A still, small voice. You only hear it when you stop talking.",
+      "They did not listen to me either, you know.",
+      "Prepare the way. Level the hills and fill the valleys.",
+    ],
+  },
+  traveler: {
+    title: "Traveller",
+    names: [...MEN, ...WOMEN],
+    lines: [
+      "Strange country, this. Everyone says something different about the road ahead.",
+      "I have been walking since before the last moon. My feet disagree with my plans.",
+      "Is this the way to the next village? I was told. I have forgotten who told me.",
+      "Safe travels. You look like you're headed somewhere.",
+    ],
+  },
+  survivor: {
+    title: "Survivor",
+    names: [...MEN, ...WOMEN],
+    lines: [
+      "Quiet. Do you hear that? ...No. Never mind.",
+      "The ground was not always this dark. I remember green.",
+      "There are things moving in the ash at night. Don't follow them.",
+      "We are still here. That has to mean something.",
+    ],
+  },
+};
+
+const ZONE_LINES: Record<string, string[]> = {
+  genesis: [
+    "The garden was given to us whole. We have been learning how to keep it.",
+    "They say the river here once ran from a single spring.",
+    "Good soil, clean water, and a name for every creature. What more is there?",
+  ],
+  exodus: [
+    "We follow the cloud by day and the fire by night. It has not led us wrong yet.",
+    "Manna again this morning. I'm not complaining. Much.",
+    "Water here is worth more than gold. Do not waste it.",
+  ],
+  kings: [
+    "Long live the king! ...As long as he does, anyway.",
+    "A harp and a crown. Between them, the city never sleeps.",
+    "The market is loud today. A royal wedding, they say.",
+  ],
+  prophets: [
+    "The wind carries words up here, if you are willing to listen.",
+    "Another prophet came through last week. He had a lot to say.",
+    "The brook runs low again. Nobody likes what that means.",
+  ],
+  gospel: [
+    "A teacher passed along the shore yesterday. People still talk about it.",
+    "The lake feeds half the country. We owe it a lot.",
+    "Come and see, he said. And so we did.",
+  ],
+  revelation: [
+    "They say all things will be made new. I am waiting.",
+    "Smoke rises from the pit, day and night.",
+    "I saw a light on the hills last night. Real, or hope?",
+  ],
+};
+
+const INTERIOR_LINES: Record<string, string[]> = {
+  tent: ["Mind the tent pegs. Guests always trip on them.", "It's warm in here. That's all a tent needs to be."],
+  house: ["Welcome. Wipe your feet — we've only just swept.", "A roof and a door. Honestly, that's plenty."],
+  cave: ["Cooler down here, isn't it? Good for thinking.", "Don't touch the walls. They sometimes drip."],
+};
+
+const OUTDOOR_LOOKS: Record<ZoneTheme, string[]> = {
+  light: ["shepherd", "farmer", "woman", "child", "elder", "traveler"],
+  fire: ["traveler", "shepherd", "woman", "elder", "child", "merchant"],
+  earth: ["merchant", "guard", "woman", "child", "priest", "farmer", "elder"],
+  spirit: ["prophet", "shepherd", "elder", "traveler", "woman"],
+  water: ["fisher", "woman", "child", "merchant", "farmer", "traveler", "fisher"],
+  shadow: ["survivor", "traveler", "survivor", "guard"],
+};
+
+const INDOOR_LOOKS: Record<string, string[]> = {
+  tent: ["elder", "woman", "child", "shepherd", "traveler"],
+  house: ["woman", "farmer", "merchant", "child", "elder", "priest"],
+  cave: ["prophet", "traveler", "elder", "survivor"],
+};
+
+export const NPCS_PER_ZONE = 12;
+
+/**
+ * Tiles that people and animals keep off so nothing can wall a player in or
+ * out: the doorstep in front of every building, and the tile inside a door.
+ * Keys are "tx:ty".
+ */
+export function reservedTiles(terrain: TileMap) {
+  const reserved = new Set<string>();
+  for (const s of terrain.structures) {
+    for (let dx = -1; dx <= 1; dx++) reserved.add(`${s.tx + dx}:${s.ty + 1}`);
+    reserved.add(`${s.tx}:${s.ty + 2}`);
+  }
+  if (terrain.interior) {
+    const { door } = terrain.interior;
+    reserved.add(`${door.tx}:${door.ty}`);
+    reserved.add(`${door.tx}:${door.ty - 1}`);
+  }
+  return reserved;
+}
+
+/** How many tiles an NPC may drift from where it started. */
+const LEASH_OUTDOORS = 6;
+const LEASH_INDOORS = 2;
+
+const STEPS = [
+  { dir: "up", dx: 0, dy: -1 },
+  { dir: "down", dx: 0, dy: 1 },
+  { dir: "left", dx: -1, dy: 0 },
+  { dir: "right", dx: 1, dy: 0 },
+] as const;
+
+type Brain = {
+  homeX: number;
+  homeY: number;
+  leash: number;
+  /** 0 = never wanders, 1 = always on the move. */
+  restless: number;
+  stepEndsAt: number;
+  idleUntil: number;
+  stepsLeft: number;
+  heading: (typeof STEPS)[number];
+  lines: string[];
+  nextLine: number;
+};
+
+export type NpcSpec = {
+  theme: ZoneTheme;
+  /** Overworld zone id — picks the flavour lines, even indoors. */
+  zoneId: string;
+  /** Set when populating the inside of a building. */
+  interior?: { kind: string; spots: { tx: number; ty: number }[] };
+  /** Overworld only: tiles worth gathering around (the area in front of each door). */
+  anchors?: { tx: number; ty: number }[];
+};
+
+/**
+ * A zone's people and the little bit of AI that moves them: stand, maybe take a
+ * short walk, stand again — never far from where they started, never onto a
+ * tile something else holds. Indoors they mostly stay put.
+ */
+export class NpcCrowd {
+  readonly npcs = new Map<string, Npc>();
+  private brains = new Map<string, Brain>();
+
+  /**
+   * Tiles villagers keep off so they can never wall anyone in or out: the
+   * doorstep in front of every building, and the tile inside a door.
+   */
+  private reserved: Set<string>;
+
+  /**
+   * @param isBlocked Whether anything else (a player, an animal) holds a tile.
+   * Other NPCs are checked here.
+   */
+  constructor(
+    private terrain: TileMap,
+    private isBlocked: (tx: number, ty: number) => boolean,
+    spec: NpcSpec,
+  ) {
+    const indoor = spec.interior;
+    // Survivors only haunt the ruined world; prophets keep out of Eden.
+    const fits = (look: string) => (look !== "survivor" || spec.theme === "shadow") && (look !== "prophet" || spec.theme !== "light");
+    const looks = (indoor ? INDOOR_LOOKS[indoor.kind] ?? INDOOR_LOOKS.house : OUTDOOR_LOOKS[spec.theme] ?? OUTDOOR_LOOKS.light).filter(fits);
+
+    this.reserved = reservedTiles(terrain);
+
+    const pool: { tx: number; ty: number }[] = [];
+    let count: number;
+
+    if (indoor) {
+      pool.push(...indoor.spots);
+      count = indoor.kind === "house" ? 2 + Math.round(Math.random()) : 1 + Math.round(Math.random());
+    } else {
+      count = NPCS_PER_ZONE;
+      for (let ty = 0; ty < terrain.height; ty++) {
+        for (let tx = 0; tx < terrain.width; tx++) if (isWalkableTile(terrain, tx, ty)) pool.push({ tx, ty });
+      }
+      // Half the villagers hang around buildings; the rest are just out and about.
+      const near: { tx: number; ty: number }[] = [];
+      for (const anchor of spec.anchors ?? []) {
+        for (const tile of pool) {
+          if (Math.abs(tile.tx - anchor.tx) <= 4 && Math.abs(tile.ty - anchor.ty) <= 4) near.push(tile);
+        }
+      }
+      shuffle(near);
+      pool.length = 0;
+      pool.push(...near.slice(0, Math.ceil(count / 2)));
+      const rest: { tx: number; ty: number }[] = [];
+      for (let ty = 0; ty < terrain.height; ty++) {
+        for (let tx = 0; tx < terrain.width; tx++) if (isWalkableTile(terrain, tx, ty)) rest.push({ tx, ty });
+      }
+      shuffle(rest);
+      pool.push(...rest);
+    }
+
+    if (indoor) shuffle(pool);
+
+    const used = new Set<string>();
+    let made = 0;
+    for (const spot of pool) {
+      if (made >= count) break;
+      const key = `${spot.tx}:${spot.ty}`;
+      if (used.has(key) || this.isOffLimits(spot.tx, spot.ty) || this.isBlocked(spot.tx, spot.ty)) continue;
+      // Not shoulder to shoulder with another villager.
+      if ([...this.npcs.values()].some((other) => Math.max(Math.abs(other.tx - spot.tx), Math.abs(other.ty - spot.ty)) < 3)) continue;
+      used.add(key);
+
+      const look = looks[(made + Math.floor(Math.random() * looks.length)) % looks.length];
+      const info = LOOKS[look];
+      const id = `n${made}`;
+      const stepMs = 380 + Math.floor(Math.random() * 160);
+
+      this.npcs.set(
+        id,
+        new Npc({
+          tx: spot.tx,
+          ty: spot.ty,
+          look,
+          title: info.title,
+          name: info.names[Math.floor(Math.random() * info.names.length)],
+          stepMs,
+          dir: STEPS[Math.floor(Math.random() * STEPS.length)].dir,
+        }),
+      );
+
+      const extra = indoor ? INTERIOR_LINES[indoor.kind] ?? [] : [];
+      const lines = [...info.lines];
+      const flavour = [...(ZONE_LINES[spec.zoneId] ?? []), ...extra];
+      // Interleave: a role line, then a place line, so a chat has variety.
+      const mixed: string[] = [];
+      for (let i = 0; i < Math.max(lines.length, flavour.length); i++) {
+        if (lines[i]) mixed.push(lines[i]);
+        if (flavour[i]) mixed.push(flavour[i]);
+      }
+
+      this.brains.set(id, {
+        homeX: spot.tx,
+        homeY: spot.ty,
+        leash: indoor ? LEASH_INDOORS : LEASH_OUTDOORS,
+        restless: indoor ? 0.25 : look === "child" ? 0.9 : look === "guard" ? 0.15 : 0.55,
+        stepEndsAt: 0,
+        idleUntil: Date.now() + Math.random() * 4000,
+        stepsLeft: 0,
+        heading: STEPS[Math.floor(Math.random() * STEPS.length)],
+        lines: mixed,
+        nextLine: Math.floor(Math.random() * mixed.length),
+      });
+      made++;
+    }
+  }
+
+  /** Whether a tile is kept clear of villagers (see {@link reserved}), or too narrow to stand in. */
+  isOffLimits(tx: number, ty: number) {
+    if (this.reserved.has(`${tx}:${ty}`)) return true;
+    if (!this.terrain.interior) return false;
+    // Indoors, nobody lingers in a passage a player has to squeeze through.
+    let open = 0;
+    for (const step of STEPS) if (isWalkableTile(this.terrain, tx + step.dx, ty + step.dy)) open++;
+    return open < 3;
+  }
+
+  /** Whether a tile is a doorstep or inside-door tile that nothing should block. */
+  isReserved(tx: number, ty: number) {
+    return this.reserved.has(`${tx}:${ty}`);
+  }
+
+  npcAt(tx: number, ty: number, except?: Npc) {
+    for (const npc of this.npcs.values()) {
+      if (npc !== except && npc.tx === tx && npc.ty === ty) return npc;
+    }
+    return undefined;
+  }
+
+  /**
+   * Someone spoke to this NPC: stop and turn to face them for a while, and
+   * hand back the next line of their conversation.
+   */
+  talk(npc: Npc, facing: "up" | "down" | "left" | "right", now: number) {
+    const id = [...this.npcs].find(([, candidate]) => candidate === npc)?.[0];
+    const brain = id ? this.brains.get(id) : undefined;
+    if (!brain) return undefined;
+
+    const opposite = { up: "down", down: "up", left: "right", right: "left" } as const;
+    npc.dir = opposite[facing];
+    brain.idleUntil = Math.max(brain.idleUntil, now + 7000);
+    const text = brain.lines[brain.nextLine % brain.lines.length];
+    brain.nextLine++;
+    return { name: npc.name, title: npc.title, text };
+  }
+
+  update(now: number) {
+    for (const [id, npc] of this.npcs) {
+      const brain = this.brains.get(id);
+      if (!brain) continue;
+
+      if (npc.moving) {
+        if (now < brain.stepEndsAt) continue;
+        npc.moving = false;
+      }
+      if (now < brain.idleUntil) continue;
+
+      // Mostly just stand there, glancing about.
+      if (brain.stepsLeft <= 0) {
+        if (Math.random() > brain.restless) {
+          if (Math.random() < 0.4) npc.dir = STEPS[Math.floor(Math.random() * STEPS.length)].dir;
+          brain.idleUntil = now + 2500 + Math.random() * 5000;
+          continue;
+        }
+        brain.stepsLeft = 1 + Math.floor(Math.random() * 4);
+      }
+
+      const step = this.chooseStep(npc, brain);
+      if (!step) {
+        brain.stepsLeft = 0;
+        brain.idleUntil = now + 800 + Math.random() * 1500;
+        continue;
+      }
+
+      brain.heading = step;
+      npc.tx += step.dx;
+      npc.ty += step.dy;
+      npc.dir = step.dir;
+      npc.moving = true;
+      brain.stepEndsAt = now + npc.stepMs;
+      brain.stepsLeft--;
+
+      if (brain.stepsLeft <= 0) brain.idleUntil = brain.stepEndsAt + 1500 + Math.random() * 4500;
+    }
+  }
+
+  private chooseStep(npc: Npc, brain: Brain) {
+    const free = STEPS.filter((step) => this.isFree(npc, brain, npc.tx + step.dx, npc.ty + step.dy));
+    if (free.length === 0) return undefined;
+    const ahead = free.find((step) => step === brain.heading);
+    if (ahead && Math.random() < 0.7) return ahead;
+    return free[Math.floor(Math.random() * free.length)];
+  }
+
+  private isFree(npc: Npc, brain: Brain, tx: number, ty: number) {
+    if (!isWalkableTile(this.terrain, tx, ty)) return false;
+    if (this.isOffLimits(tx, ty)) return false;
+    if (Math.max(Math.abs(tx - brain.homeX), Math.abs(ty - brain.homeY)) > brain.leash) return false;
+    if (this.npcAt(tx, ty, npc)) return false;
+    return !this.isBlocked(tx, ty);
+  }
+}
+
+function shuffle<T>(items: T[]) {
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+}

@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import { frameTexture, setBillboardOrientation, windUniforms } from "./world/billboards.js";
+import { billboardPoint, frameTexture, setBillboardOrientation, windUniforms } from "./world/billboards.js";
 import { buildZone } from "./world/zone.js";
+import { buildInterior } from "./world/interior.js";
 
 const canvas = document.getElementById("stage");
 const statusEl = document.getElementById("status");
@@ -9,6 +10,7 @@ const roomEl = document.getElementById("room");
 const promptEl = document.getElementById("prompt");
 const overlayEl = document.getElementById("overlay");
 const labelsEl = document.getElementById("labels");
+const dialogueEl = document.getElementById("dialogue");
 
 // The HTML-declared size is the game's logical viewport — captured before
 // three.js's renderer touches the canvas's width/height attributes (it sets
@@ -23,6 +25,8 @@ const VIEW_H = canvas.height;
 const rendered = new Map();
 // Animals the same way: server state in, a sprite + shadow per animal out.
 const renderedAnimals = new Map();
+// And villagers: server state in, a facing sprite + shadow + name tag out.
+const renderedNpcs = new Map();
 
 // "roaming" → "awaiting" (challenge sent) | "challenged" (challenge received) → "battling".
 let mode = "roaming";
@@ -31,6 +35,9 @@ let nearby = null;
 let notice = "";
 let noticeUntil = 0;
 let lastOverlaySignature = null;
+// An open conversation: when it closes itself, and where you were standing.
+let dialogueUntil = 0;
+let dialogueFrom = null;
 
 const config = await fetch("/config.json").then((res) => res.json());
 const endpoint = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`;
@@ -70,6 +77,11 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#11151c");
 
+// Interiors render in two passes (see client/world/interior.js): the room's
+// floor and walls in `baseScene`, then everything standing up in `scene`.
+const baseScene = new THREE.Scene();
+baseScene.background = new THREE.Color("#080605");
+
 const camera = new THREE.PerspectiveCamera(27, VIEW_W / VIEW_H, 10, 6000);
 
 const ambientLight = new THREE.AmbientLight(0xffffff, 0.68);
@@ -98,8 +110,10 @@ setBillboardOrientation(camera);
 function updateCamera(selfEntry) {
   const focusX = selfEntry ? selfEntry.x : 0;
   const focusZ = selfEntry ? selfEntry.y : 0;
+  // Closer in indoors: the rooms are small and it keeps them cosy.
+  const zoom = zoneScene?.interior ? (zoneScene.kind === "cave" ? 0.95 : 0.86) : 1;
   cameraTarget.set(focusX, 0, focusZ);
-  camera.position.set(focusX + CAMERA_OFFSET.x, CAMERA_OFFSET.y, focusZ + CAMERA_OFFSET.z);
+  camera.position.set(focusX + CAMERA_OFFSET.x * zoom, CAMERA_OFFSET.y * zoom, focusZ + CAMERA_OFFSET.z * zoom);
   camera.lookAt(cameraTarget);
 }
 
@@ -137,6 +151,9 @@ const ANIMAL_SHEET_FOLDER = "animals";
 // Flora and sky creatures are shared across zones too; which of them a zone
 // uses is decided in client/world/.
 const SHARED_SHEETS = { flora: "flora", sky: "sky" };
+// Villagers share one sheet too (art/npcs.px.js); who they are is server state.
+const NPC_SHEET_FOLDER = "npcs";
+let npcSheetPromise = null;
 const SPRITE_BUNDLE_PROMISES = new Map();
 let characterSheetPromise = null;
 let animalSheetPromise = null;
@@ -163,6 +180,11 @@ function loadCharacterSheet() {
   return characterSheetPromise;
 }
 
+function loadNpcSheet() {
+  npcSheetPromise ??= loadSheet(NPC_SHEET_FOLDER, "npcs");
+  return npcSheetPromise;
+}
+
 function loadAnimalSheet() {
   animalSheetPromise ??= loadSheet(ANIMAL_SHEET_FOLDER, "animals");
   return animalSheetPromise;
@@ -180,7 +202,13 @@ function ensureSpriteBundle(themeKey) {
         loadCharacterSheet(),
         loadSheet(SHARED_SHEETS.flora, "flora"),
         loadSheet(SHARED_SHEETS.sky, "sky"),
-      ]).then(([ground, objects, characters, flora, sky]) => ({ ground, objects, characters, flora, sky })),
+        loadSheet("structures", "structures"),
+        loadSheet("interiors", "floors"),
+        loadSheet("interiors", "walls"),
+        loadSheet("interiors", "furniture"),
+      ]).then(([ground, objects, characters, flora, sky, structures, floors, walls, furniture]) => ({
+        ground, objects, characters, flora, sky, structures, floors, walls, furniture,
+      })),
     );
   }
   return SPRITE_BUNDLE_PROMISES.get(themeKey);
@@ -276,13 +304,21 @@ let zoneScene = null;
 
 function clearZoneScene() {
   if (!zoneScene) return;
-  scene.remove(zoneScene.group);
-  zoneScene.group.traverse((obj) => {
+  const dispose = (obj) => {
     if (obj.geometry) obj.geometry.dispose();
-    if (obj.material?.map) obj.material.map.dispose();
-    if (obj.material) obj.material.dispose();
+    for (const material of [obj.material].flat()) {
+      if (!material) continue;
+      material.map?.dispose();
+      material.dispose();
+    }
     if (obj.isInstancedMesh) obj.dispose();
-  });
+  };
+  scene.remove(zoneScene.group);
+  zoneScene.group.traverse(dispose);
+  if (zoneScene.base) {
+    baseScene.remove(zoneScene.base);
+    zoneScene.base.traverse(dispose);
+  }
   zoneScene.groundTexture.dispose();
   for (const el of zoneScene.landmarkLabels) el.remove();
   zoneScene = null;
@@ -290,6 +326,7 @@ function clearZoneScene() {
 
 /** The zone's scenery is built in client/world/; this just stages it and the labels. */
 function buildZoneScene(terrainData, bundle, themeKey) {
+  if (terrainData.interiorKind) return buildInteriorScene(terrainData, bundle, themeKey);
   clearZoneScene();
 
   const size = config.tileSize;
@@ -306,22 +343,59 @@ function buildZoneScene(terrainData, bundle, themeKey) {
     shadowTexture: SHADOW_TEXTURE,
   });
 
+  // A name over each building, just above the top of its sprite.
   const landmarkLabels = [];
-  for (const landmark of terrainData.landmarks ?? []) {
+  for (const structure of terrainData.structures ?? []) {
+    const frame = bundle.structures.frames[`str_${structure.kind}_${themeKey}`]?.frame;
     const el = document.createElement("div");
     el.className = "label landmark";
-    el.textContent = landmark.name;
+    el.textContent = structure.name;
     labelsEl.appendChild(el);
-    landmarkLabels.push(Object.assign(el, { worldX: tileToPixel(landmark.tx), worldZ: landmark.ty * size + size * 0.2 }));
+    const top = billboardPoint(new THREE.Vector3(tileToPixel(structure.tx), (frame?.h ?? 80) / 2, (structure.ty + 0.6) * size), 0, (frame?.h ?? 80) / 2 + 12);
+    landmarkLabels.push(Object.assign(el, { worldX: top.x, worldY: top.y, worldZ: top.z }));
   }
 
   scene.add(zone.group);
+  renderer.autoClear = true;
   ambientLight.intensity = THEME_AMBIENT[themeKey] ?? 0.8;
   scene.background = new THREE.Color(THEME_BACKGROUNDS[themeKey] ?? THEME_BACKGROUNDS.light);
   scene.fog = new THREE.Fog(scene.background.getHex(), 420, 1500);
   sunLight.target.position.set(zone.width / 2, 0, zone.height / 2);
 
   zoneScene = { group: zone.group, groundTexture: zone.groundTexture, update: zone.update, landmarkLabels, width: zone.width, height: zone.height };
+}
+
+/** The inside of a tent, house or cave: its own two-pass scene, lit from within. */
+function buildInteriorScene(terrainData, bundle, themeKey) {
+  clearZoneScene();
+
+  const interior = buildInterior({
+    terrainData,
+    bundle,
+    config,
+    themeKey,
+    tileToPixel,
+    renderer,
+    shadowTexture: SHADOW_TEXTURE,
+  });
+
+  baseScene.add(interior.base);
+  scene.add(interior.group);
+  // The base pass paints the background; the second pass must not clear it.
+  scene.background = null;
+  scene.fog = null;
+
+  zoneScene = {
+    group: interior.group,
+    base: interior.base,
+    groundTexture: interior.groundTexture,
+    update: interior.update,
+    landmarkLabels: [],
+    width: interior.width,
+    height: interior.height,
+    interior: true,
+    kind: terrainData.interiorKind,
+  };
 }
 
 // ======================================================================
@@ -368,16 +442,17 @@ async function connectToZone(zoneId, entry) {
   // Nobody from the old zone exists here.
   for (const sessionId of [...rendered.keys()]) removeRenderedEntry(sessionId);
   for (const id of [...renderedAnimals.keys()]) removeAnimalEntry(id);
+  for (const id of [...renderedNpcs.keys()]) removeNpcEntry(id);
+  hideDialogue();
   nearby = null;
   backToRoaming("");
 
   const resolvedZoneId = zoneId ?? config.startingZone;
-  const themeKey = config.zones.find((z) => z.id === resolvedZoneId)?.theme ?? "light";
 
-  const [terrainData, bundle] = await Promise.all([
-    fetch(`/zones/${resolvedZoneId}/terrain.json`).then((res) => res.json()),
-    ensureSpriteBundle(themeKey),
-  ]);
+  // The terrain says what theme it is — an interior's isn't in the zone list.
+  const terrainData = await fetch(`/zones/${encodeURIComponent(resolvedZoneId)}/terrain.json`).then((res) => res.json());
+  const themeKey = terrainData.theme ?? "light";
+  const bundle = await ensureSpriteBundle(themeKey);
   terrain = terrainData;
   buildZoneScene(terrain, bundle, themeKey);
 
@@ -419,6 +494,7 @@ async function connectToZone(zoneId, entry) {
     // the battle room gets.
     if (mode !== "battling") showNotice(outcome === "played" ? (won ? "you won" : "you lost") : `battle ${outcome}`);
   });
+  room.onMessage("npc:talk", (speech) => showDialogue(speech));
   room.onMessage("zone:travel", ({ zoneId: destination, entry: arrivalEdge }) => {
     // Held keys belong to the room we're leaving.
     for (const key of Object.keys(held)) held[key] = false;
@@ -427,7 +503,8 @@ async function connectToZone(zoneId, entry) {
   });
 }
 
-await connectToZone(params.get("zone") ?? config.startingZone);
+// ?zone=kings&entry=struct:s1 starts you on the doorstep of that building — handy for testing.
+await connectToZone(params.get("zone") ?? config.startingZone, params.get("entry") ?? undefined);
 
 window.addEventListener("keydown", onKey);
 window.addEventListener("keyup", onKey);
@@ -450,7 +527,9 @@ function onKey(event) {
 
   if (event.type !== "keydown") return;
 
-  if (event.code === "KeyE" && mode === "roaming" && nearby) {
+  if (event.code === "KeyE" && mode === "roaming" && npcInFront()) {
+    room.send("talk");
+  } else if (event.code === "KeyE" && mode === "roaming" && nearby) {
     room.send("challenge", { targetSessionId: nearby.sessionId });
   } else if (event.code === "KeyY" && mode === "challenged") {
     room.send("challenge:respond", { from: incomingChallenge.from, accept: true });
@@ -774,6 +853,149 @@ function updateAnimals(now) {
   }
 }
 
+// ---------------------------------------------------------------- villagers
+// Like animals, the server owns where people are (server/src/npcs.ts) so they
+// can be solid and say the same thing to everyone. Each has a look — a bundle
+// of clothes and colours on the shared sheet — and four facings with a
+// two-frame walk, like the player.
+const npcSheet = await loadNpcSheet();
+const npcPoseCache = new Map();
+const FACING = { up: { dx: 0, dy: -1 }, down: { dx: 0, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 } };
+
+function npcPoses(look) {
+  let poses = npcPoseCache.get(look);
+  if (poses) return poses;
+
+  poses = {};
+  for (const dir of ["down", "up", "left", "right"]) {
+    poses[dir] = {};
+    for (const pose of ["idle", "walk1", "walk2"]) {
+      const frame = npcSheet.frames[pose === "idle" ? `npc_${look}_${dir}` : `npc_${look}_${dir}_${pose}`]?.frame;
+      if (!frame) return null;
+      poses[dir][pose] = { material: billboardMaterial(npcSheet.img, frame, npcSheet.size), w: frame.w, h: frame.h };
+    }
+  }
+  npcPoseCache.set(look, poses);
+  return poses;
+}
+
+let lastNpcUpdate = 0;
+
+function removeNpcEntry(id) {
+  const entry = renderedNpcs.get(id);
+  if (!entry) return;
+  scene.remove(entry.sprite, entry.shadow);
+  entry.shadow.geometry.dispose();
+  entry.shadow.material.dispose();
+  entry.label.remove();
+  renderedNpcs.delete(id);
+}
+
+/** The villager directly in front of you, if you are standing still facing one. */
+function npcInFront() {
+  const self = room?.state?.players?.get(room.sessionId);
+  const npcs = room?.state?.npcs;
+  const step = self && FACING[self.dir];
+  if (!step || self.moving || !npcs) return null;
+
+  let found = null;
+  npcs.forEach((npc) => {
+    if (npc.tx === self.tx + step.dx && npc.ty === self.ty + step.dy) found = npc;
+  });
+  return found;
+}
+
+function updateNpcs(now) {
+  const npcs = room?.state?.npcs;
+  if (!npcs) return;
+
+  const dt = lastNpcUpdate ? Math.min((now - lastNpcUpdate) / 1000, 0.1) : 0;
+  lastNpcUpdate = now;
+  const self = rendered.get(room.sessionId);
+  const present = new Set();
+
+  npcs.forEach((npc, id) => {
+    const poses = npcPoses(npc.look);
+    if (!poses) return;
+    present.add(id);
+
+    const targetX = tileToPixel(npc.tx);
+    const targetZ = tileToPixel(npc.ty);
+    let entry = renderedNpcs.get(id);
+
+    if (!entry) {
+      const sprite = new THREE.Sprite(poses.down.idle.material);
+      sprite.scale.set(poses.down.idle.w, poses.down.idle.h, 1);
+      const shadow = makeShadowMesh(24);
+      scene.add(sprite, shadow);
+      const label = document.createElement("div");
+      label.className = "label npc";
+      label.textContent = npc.name;
+      labelsEl.appendChild(label);
+      entry = { x: targetX, z: targetZ, sprite, shadow, label, walkClock: 0 };
+      renderedNpcs.set(id, entry);
+    }
+
+    // Slide toward the tile the server says they hold, finishing as their step does.
+    const speed = config.tileSize / ((npc.stepMs || 450) / 1000);
+    const reach = speed * dt;
+    const gapX = targetX - entry.x;
+    const gapZ = targetZ - entry.z;
+    if (Math.hypot(gapX, gapZ) > config.tileSize * 2) {
+      entry.x = targetX;
+      entry.z = targetZ;
+    } else {
+      entry.x = Math.abs(gapX) <= reach ? targetX : entry.x + Math.sign(gapX) * reach;
+      entry.z = Math.abs(gapZ) <= reach ? targetZ : entry.z + Math.sign(gapZ) * reach;
+    }
+
+    const walking = Math.hypot(targetX - entry.x, targetZ - entry.z) > 0.5;
+    if (walking) entry.walkClock += dt;
+    else entry.walkClock = 0;
+
+    const set = poses[npc.dir] ?? poses.down;
+    const pose = !walking ? set.idle : Math.floor(entry.walkClock * 4.5) % 2 ? set.walk1 : set.walk2;
+    if (entry.sprite.material !== pose.material) entry.sprite.material = pose.material;
+
+    const bob = walking ? Math.abs(Math.sin(entry.walkClock * 4.5 * Math.PI)) * 2.5 : 0;
+    entry.sprite.scale.set(pose.w, pose.h, 1);
+    entry.sprite.position.set(entry.x, pose.h / 2 + bob, entry.z);
+    entry.shadow.position.set(entry.x, 0.5, entry.z + 6);
+
+    // A name tag only when you're close enough to say hello.
+    const near = self && Math.hypot(self.x - entry.x, self.y - entry.z) < config.tileSize * 3.4;
+    if (near) {
+      const screen = worldToScreen(entry.x, pose.h + bob + 12, entry.z);
+      entry.label.style.left = `${screen.x}px`;
+      entry.label.style.top = `${screen.y}px`;
+      entry.label.style.display = screen.behind ? "none" : "block";
+    } else {
+      entry.label.style.display = "none";
+    }
+  });
+
+  for (const id of [...renderedNpcs.keys()]) {
+    if (!present.has(id)) removeNpcEntry(id);
+  }
+}
+
+function showDialogue({ name: who, title, text }) {
+  dialogueEl.hidden = false;
+  dialogueEl.innerHTML =
+    `<div class="who">${escapeHtml(who)}<span class="title">${escapeHtml(title)}</span></div>` +
+    `<div class="text">${escapeHtml(text)}</div>` +
+    `<div class="more">[E] keep talking · walk away to leave</div>`;
+  const self = room?.state?.players?.get(room.sessionId);
+  dialogueFrom = self ? { tx: self.tx, ty: self.ty } : null;
+  dialogueUntil = performance.now() + 10000;
+}
+
+function hideDialogue() {
+  dialogueEl.hidden = true;
+  dialogueFrom = null;
+  dialogueUntil = 0;
+}
+
 // ---------------------------------------------------------------- draw
 const projected = new THREE.Vector3();
 
@@ -799,23 +1021,54 @@ function draw(now) {
   updateCamera(self);
   zoneScene.update(now, dt, { x: self?.x ?? zoneScene.width / 2, z: self?.y ?? zoneScene.height / 2 });
   updateAnimals(now);
+  updateNpcs(now);
 
   for (const [sessionId, entry] of rendered) updateCharacter3D(entry, sessionId, now);
 
   for (const label of zoneScene.landmarkLabels) {
-    const screen = worldToScreen(label.worldX, 64, label.worldZ);
+    const screen = worldToScreen(label.worldX, label.worldY ?? 64, label.worldZ);
     label.style.left = `${screen.x}px`;
     label.style.top = `${screen.y}px`;
     label.style.display = screen.behind ? "none" : "block";
   }
 
-  renderer.render(scene, camera);
+  if (zoneScene.interior) {
+    // Room first, then everything standing in it over the top — see interior.js.
+    renderer.autoClear = false;
+    renderer.render(baseScene, camera);
+    renderer.clearDepth();
+    renderer.render(scene, camera);
+  } else {
+    renderer.autoClear = true;
+    renderer.render(scene, camera);
+  }
+}
+
+/** Standing on the doorstep of a building: the one you'd walk up into. */
+function doorstepStructure() {
+  const self = room?.state?.players?.get(room.sessionId);
+  if (!self || !terrain?.structures) return null;
+  return terrain.structures.find((s) => s.tx === self.tx && s.ty === self.ty - 1) ?? null;
 }
 
 function drawOverlays(now) {
   const showingNotice = notice && now < noticeUntil;
+
+  // A conversation closes when you walk off or it has hung there long enough.
+  if (!dialogueEl.hidden) {
+    const self = room?.state?.players?.get(room.sessionId);
+    const moved = dialogueFrom && self && (self.tx !== dialogueFrom.tx || self.ty !== dialogueFrom.ty);
+    if (moved || now > dialogueUntil || mode !== "roaming") hideDialogue();
+  }
+
+  const front = mode === "roaming" && dialogueEl.hidden ? npcInFront() : null;
+  const doorstep = mode === "roaming" ? doorstepStructure() : null;
   const promptText =
-    mode === "roaming" && nearby ? `Press E to challenge ${nearby.name}` : showingNotice ? notice : "";
+    front ? `Press E to talk to ${front.name}`
+    : mode === "roaming" && nearby ? `Press E to challenge ${nearby.name}`
+    : showingNotice ? notice
+    : doorstep ? `Walk up to enter ${doorstep.name}`
+    : "";
 
   promptEl.hidden = promptText === "";
   if (promptText) promptEl.textContent = promptText;

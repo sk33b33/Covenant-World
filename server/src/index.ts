@@ -4,8 +4,9 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { RedisDriver, RedisPresence, Server, WebSocketTransport } from "colyseus";
 import { CHALLENGE_RADIUS_TILES, PORT, STEP_DURATION_MS, TILE_SIZE, VIEW_RADIUS_TILES, ZONE_CAPACITY } from "./config.js";
-import { STARTING_ZONE, ZONES, getZone } from "./zones.js";
-import { TERRAIN, buildTileMap } from "./terrain.js";
+import { STARTING_ZONE, ZONES } from "./zones.js";
+import { TERRAIN } from "./terrain.js";
+import { getTileMap, resolveZone } from "./interiors.js";
 import { BattleRoom } from "./rooms/BattleRoom.js";
 import { ZoneRoom } from "./rooms/ZoneRoom.js";
 
@@ -39,8 +40,12 @@ app.get("/config.json", (_req, res) => {
 // Terrain is deterministic per zone and never changes, so it's a plain cached
 // fetch rather than part of the realtime state every client re-receives.
 app.get("/zones/:zoneId/terrain.json", (req, res) => {
-  const zone = getZone(req.params.zoneId);
-  res.set("cache-control", "public, max-age=300").json(buildTileMap(zone));
+  const zone = resolveZone(req.params.zoneId);
+  // Interiors carry their own name and kind so the client can build the right
+  // kind of scene without knowing about every id.
+  res
+    .set("cache-control", "public, max-age=300")
+    .json({ ...getTileMap(zone), id: zone.id, name: zone.name, theme: zone.theme, interiorKind: zone.interior?.kind ?? null });
 });
 
 const httpServer = createServer(app);

@@ -69,21 +69,44 @@ sprite("obj_tree", { w: 40, h: 54, outline: "k" },
   shade([3, 3, 34, 34], 1, 0.45),
   circ(14, 11, 7, "u"))
 
-// A proper two-storey street-front with lit windows on both floors and a
-// chimney — the one shape unique to this zone.
+// A proper two-storey street-front: coursed stone, quoined corners, a tiled
+// roof with a chimney, shuttered lit windows on both floors and a framed door.
+// Three variants share the layout (the windows stay put so their glows line
+// up) and differ in wall, roof and the trimmings over the door.
 sprite("obj_rock", { w: 44, h: 58, outline: "k" },
   rect(4, 32, 36, 24, "W"),
   rect(8, 16, 28, 18, "X"),
   shade([4, 32, 36, 24], 1, 0.5),
   shade([8, 16, 28, 18], 1, 0.4),
-  poly([4, 16, 22, 2, 40, 16], "R"),
+  // Stone courses with staggered joints, on both storeys.
+  ...[36, 42, 48].map((y) => hline(4, y, 36, "Y")),
+  ...[0, 1, 2].map((i) => vline(10 + ((i * 11) % 22), 33 + i * 6, 5, "Y")),
+  ...[20, 26, 31].map((y) => hline(8, y, 28, "Y")),
+  // Corner quoins.
+  ...[0, 1, 2, 3].map((i) => rect(4, 33 + i * 6, 3, 3, "Y")), ...[0, 1, 2, 3].map((i) => rect(37, 33 + i * 6, 3, 3, "Y")),
+  // Roof: tiles in courses, eave shadow, chimney.
+  poly([2, 17, 22, 2, 42, 17], "R"),
   shade([4, 4, 36, 14], 1, 0.4),
-  rect(30, 1, 6, 11, "S"),
-  rect(19, 44, 6, 12, "U"),
-  rect(10, 36, 5, 5, "F"), glow("F", { r: 3, strength: 0.4 }),
-  rect(29, 36, 5, 5, "F"), glow("F", { r: 3, strength: 0.4 }),
-  rect(12, 21, 5, 5, "F"), glow("F", { r: 3, strength: 0.4 }),
-  rect(27, 21, 5, 5, "F"), glow("F", { r: 3, strength: 0.4 }))
+  clip([2, 17, 22, 2, 42, 17],
+    ...[6, 9, 12, 15].map((y) => hline(0, y, 44, "S")),
+    ...[0, 1, 2, 3, 4, 5, 6].map((i) => vline(5 + i * 6, 6 + (i % 2) * 3, 4, "S"))),
+  rect(2, 16, 40, 2, "S"),
+  rect(30, 1, 6, 11, "S"), rect(29, 0, 8, 2, "R"),
+  // Door in a stone frame, with a step.
+  rect(17, 43, 10, 13, "Y"), rect(19, 44, 6, 12, "U"), ellipse(22, 45, 3, 2, "U"),
+  px(24, 51, "o"), rect(16, 55, 12, 1, "Y"),
+  // Windows with shutters, lit.
+  ...[[10, 36], [29, 36], [12, 21], [27, 21]].flatMap(([x, y]) => [
+    rect(x - 2, y - 1, 9, 7, "Y"), rect(x, y, 5, 5, "F"), vline(x + 2, y, 5, "Y"), rect(x - 3, y - 1, 1, 7, "S"), rect(x + 6, y - 1, 1, 7, "S"),
+    glow("F", { r: 3, strength: 0.4 }),
+  ]))
+
+sprite("obj_rock_b", { base: "obj_rock", swap: { R: "l", S: "m", W: "h", X: "i" } },
+  rect(14, 40, 16, 3, "o"), ...[0, 1, 2, 3].map((i) => rect(14 + i * 4, 40, 2, 3, "W")))
+
+sprite("obj_rock_c", { base: "obj_rock", swap: { R: "u", S: "v", W: "C", X: "D" } },
+  rect(14, 40, 16, 3, "o"), ...[0, 1, 2, 3].map((i) => rect(16 + i * 4, 40, 2, 3, "R")),
+  rect(4, 28, 36, 1, "U"), ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => vline(6 + i * 4, 29, 3, "U")))
 
 sprite("obj_tent", { w: 44, h: 46, outline: "k" },
   poly([22, 6, 42, 42, 22, 42], "D"),
@@ -103,4 +126,4 @@ sprite("obj_cave", { w: 44, h: 42, outline: "k" },
   poly([14, 10, 17, 2, 19, 11], "G"), poly([21, 9, 23, 1, 25, 10], "G"), poly([28, 10, 31, 3, 33, 11], "G"),
   circ(22, 30, 4, "J"), glow("J", { r: 6, strength: 0.6 }))
 
-sheet("objects", ["obj_tree", "obj_rock", "obj_tent", "obj_cave"], { pad: 1 })
+sheet("objects", ["obj_tree", "obj_rock", "obj_rock_b", "obj_rock_c", "obj_tent", "obj_cave"], { pad: 1 })

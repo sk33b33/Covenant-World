@@ -14,9 +14,12 @@
     "art:gospel": "pxl build art/gospel.px.js --out client/assets/art/gospel --no-preview",
     "art:revelation": "pxl build art/revelation.px.js --out client/assets/art/revelation --no-preview",
     "art:animals": "pxl build art/animals.px.js --out client/assets/art/animals --no-preview",
-    "art:all": "npm run art:genesis && npm run art:exodus && npm run art:kings && npm run art:prophets && npm run art:gospel && npm run art:revelation && npm run art:animals && npm run art:flora && npm run art:sky",
+    "art:all": "npm run art:genesis && npm run art:exodus && npm run art:kings && npm run art:prophets && npm run art:gospel && npm run art:revelation && npm run art:animals && npm run art:flora && npm run art:sky && npm run art:structures && npm run art:interiors && npm run art:npcs",
     "art:flora": "pxl build art/flora.px.js --out client/assets/art/flora --no-preview",
-    "art:sky": "pxl build art/sky.px.js --out client/assets/art/sky --no-preview"
+    "art:sky": "pxl build art/sky.px.js --out client/assets/art/sky --no-preview",
+    "art:structures": "pxl build art/structures.px.js --out client/assets/art/structures --no-preview",
+    "art:interiors": "pxl build art/interiors.px.js --out client/assets/art/interiors --no-preview",
+    "art:npcs": "pxl build art/npcs.px.js --out client/assets/art/npcs --no-preview"
   },
   "devDependencies": {
     "pxl-pixelart": "github:crsolver/claude-pxl"

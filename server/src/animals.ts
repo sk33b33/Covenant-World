@@ -73,24 +73,27 @@ export class AnimalHerd {
   private brains = new Map<string, Brain>();
 
   /**
-   * @param isPlayerAt Whether any player holds a tile. Animals yield to them;
-   * players yield to animals via {@link animalAt}.
+   * @param isPlayerAt Whether anything else (a player, a villager) holds a tile.
+   * Animals yield to them; they yield to animals via {@link animalAt}.
    */
   constructor(
     private terrain: TileMap,
     theme: ZoneTheme,
     private isPlayerAt: (tx: number, ty: number) => boolean,
+    count = ANIMALS_PER_ZONE,
+    /** Tiles to never start on ("tx:ty"), e.g. the doorstep in front of a building. */
+    avoid: ReadonlySet<string> = new Set(),
   ) {
     const species = SPECIES_BY_THEME[theme] ?? SPECIES_BY_THEME.light;
 
     const open: { tx: number; ty: number }[] = [];
     for (let ty = 0; ty < terrain.height; ty++) {
       for (let tx = 0; tx < terrain.width; tx++) {
-        if (isWalkableTile(terrain, tx, ty)) open.push({ tx, ty });
+        if (isWalkableTile(terrain, tx, ty) && !avoid.has(`${tx}:${ty}`)) open.push({ tx, ty });
       }
     }
 
-    for (let i = 0; i < Math.min(ANIMALS_PER_ZONE, open.length); i++) {
+    for (let i = 0; i < Math.min(count, open.length); i++) {
       // Partial Fisher-Yates: swap a random remaining tile into place.
       const pick = i + Math.floor(Math.random() * (open.length - i));
       [open[i], open[pick]] = [open[pick], open[i]];

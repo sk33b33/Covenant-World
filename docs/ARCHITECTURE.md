@@ -69,13 +69,30 @@ elsewhere isn't guaranteed crossable in a straight line, same as any
 top-down game with water or buildings in it; the path is the reliable route,
 not the only one.
 
-Two more kinds, `tent` and `cave`, exist only to be a zone's one named
-landmark — Abraham's Tent, Elijah's Cave, The Abyss, and so on (full list in
-`server/README.md`). Placed once per zone, away from the spawn box and the
-exit path, and served as `TileMap.landmarks` alongside the tile grid. They
-give the world a place name to walk toward; nothing is behind the door yet
-— no shop, no interior — that's a deliberate seam for later, not a cut
-corner dressed up as content.
+Each zone also has four or five **enterable structures** — tents, caves and
+houses, named after places in the story (Abraham's Tent, Elijah's Cave, The
+Inn at the Gate…; full list in `server/README.md`). A structure is a solid,
+one-tile-deep footprint (`building` tiles) with a door tile at its centre, and
+the generator only places one where there is open ground across its whole
+front, clear of the spawn box and the exit path. They are served as
+`TileMap.structures` alongside the tile grid.
+
+Walking up into a door from the tile below it goes inside. An **interior is
+just another zone**: the same `ZoneRoom` runs it, under an id like
+`genesis:s0` (parent zone, then structure id). Its map is generated from the
+structure's kind by `interiors.ts` — deterministic per id, like the outdoors —
+with a dolls'-house cutaway on the client (`client/world/interior.js`).
+Stepping onto the doormat walks you back out onto the doorstep. The client
+only ever names the door; the server decides where you appear.
+
+## People and animals
+
+Both are server state, so they can be solid and everyone sees the same ones.
+**Animals** (`animals.ts`) live outdoors only. **Villagers** (`npcs.ts`) live
+outdoors and indoors: they wander a short leash or stand about, never step
+onto a doorstep or into a narrow passage (so they can't wall anyone in or
+out), and say the next line of their conversation when you face them and press
+<kbd>E</kbd>.
 
 ## Components
 

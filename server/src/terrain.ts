@@ -19,9 +19,31 @@ export const TERRAIN = {
   tree: { char: "T", walkable: false },
   rock: { char: "O", walkable: false },
   water: { char: "~", walkable: false },
-  /** A named, solid landmark — the doorway to somewhere, not yet somewhere itself. */
+  /** Older single-tile solid landmarks. Superseded by `building` + `Structure`; kept so old maps still parse. */
   tent: { char: "^", walkable: false },
   cave: { char: "#", walkable: false },
+  /**
+   * The footprint of an enterable structure (see `Structure`). Solid ground the
+   * client draws a tent, cave mouth or house over. The tent/cave kinds above
+   * are the older single-tile landmarks and are no longer generated.
+   */
+  building: { char: "B", walkable: false },
+
+  // --- Interiors (see interiors.ts). Only ever appear in interior maps. ---
+  floor: { char: "_", walkable: true },
+  rug: { char: "=", walkable: true },
+  /** The way out: stepping onto it leaves the building. */
+  door: { char: "D", walkable: true },
+  wall: { char: "W", walkable: false },
+  bed: { char: "b", walkable: false },
+  table: { char: "t", walkable: false },
+  hearth: { char: "h", walkable: false },
+  chest: { char: "c", walkable: false },
+  shelf: { char: "s", walkable: false },
+  jar: { char: "j", walkable: false },
+  pillar: { char: "p", walkable: false },
+  fire: { char: "f", walkable: false },
+  altar: { char: "a", walkable: false },
 } as const;
 
 export type TerrainKind = keyof typeof TERRAIN;
@@ -30,20 +52,26 @@ const BY_CHAR = new Map<string, TerrainKind>(
   (Object.keys(TERRAIN) as TerrainKind[]).map((kind) => [TERRAIN[kind].char, kind]),
 );
 
+export type StructureKind = "tent" | "cave" | "house";
+
+/** How many tiles wide each kind's solid footprint is (always odd, so there is a centre door). */
+export const STRUCTURE_WIDTH: Record<StructureKind, number> = { tent: 3, cave: 5, house: 3 };
+
 /**
- * A named structure a player can walk up to and read the name of. Not
- * enterable yet — no shop or interior exists behind any of these — but
- * placing and naming them now is the seam that work hangs off later, so a
- * zone can already look inhabited rather than merely decorated.
+ * A named, enterable building. Its footprint is one tile deep and `w` wide,
+ * centred on (tx, ty) — the door. Walking up into the door tile from the tile
+ * below it goes inside; see interiors.ts for what's there.
  */
-export type Landmark = { name: string; kind: "tent" | "cave"; tx: number; ty: number };
+export type Structure = { id: string; name: string; kind: StructureKind; tx: number; ty: number; w: number };
 
 export type TileMap = {
   width: number;
   height: number;
   /** Row-major, one character per tile — see TERRAIN. */
   rows: string[];
-  landmarks: Landmark[];
+  structures: Structure[];
+  /** Present only on interior maps. */
+  interior?: { kind: StructureKind; door: { tx: number; ty: number }; spots: { tx: number; ty: number }[] };
 };
 
 export function terrainAt(map: TileMap, tx: number, ty: number): TerrainKind {
@@ -57,7 +85,7 @@ export function isWalkableTile(map: TileMap, tx: number, ty: number) {
 }
 
 type Grid = TerrainKind[][];
-type Random = () => number;
+export type Random = () => number;
 
 /**
  * Builds a zone's terrain. Hand-authored maps are what a real game ships;
@@ -73,25 +101,39 @@ export function buildTileMap(zone: ZoneDefinition): TileMap {
   const { width, height } = zone.tiles;
   const random = seededRandom(hash(zone.id));
   const generator = BIOMES[zone.id] ?? BIOMES.genesis;
-  const { tiles, landmark } = generator(zone, random);
+  const { tiles, plans } = generator(zone, random);
 
-  // Placed by the biome, well clear of the centre — carving exit paths and
-  // clearing the spawn box afterward never touches it (see each biome's
-  // chosen offset from centre).
+  // Paths and the spawn clearing go in first, so buildings are then placed
+  // around them rather than on top.
   carveExitPaths(tiles, zone);
   clearSpawnArea(tiles, zone);
+  const structures = placeStructures(tiles, zone, plans);
 
   return {
     width,
     height,
     rows: tiles.map((row) => row.map((kind) => TERRAIN[kind].char).join("")),
-    landmarks: [landmark],
+    structures,
   };
+}
+
+const mapCache = new Map<string, TileMap>();
+
+/** Zone terrain never changes, so each zone is generated once per process. */
+export function getZoneTileMap(zone: ZoneDefinition) {
+  let map = mapCache.get(zone.id);
+  if (!map) {
+    map = buildTileMap(zone);
+    mapCache.set(zone.id, map);
+  }
+  return map;
 }
 
 /* ------------------------------------------------------------- biomes */
 
-type BiomeResult = { tiles: Grid; landmark: Landmark };
+/** Where a biome would like a building; `placeStructures` finds the nearest valid spot. */
+type StructurePlan = { kind: StructureKind; name: string; x: number; y: number };
+type BiomeResult = { tiles: Grid; plans: StructurePlan[] };
 
 const BIOMES: Record<string, (zone: ZoneDefinition, random: Random) => BiomeResult> = {
   genesis: genesisBiome,
@@ -120,9 +162,15 @@ function genesisBiome(zone: ZoneDefinition, random: Random): BiomeResult {
 
   // The patriarchs' whole way of life — Abraham, Isaac, Jacob all lived
   // under canvas, never in a house of their own building.
-  const landmark = placeLandmark(tiles, width, height, width * 0.15, height * 0.78, "tent", "Abraham's Tent");
+  const plans: StructurePlan[] = [
+    { kind: "tent", name: "Abraham's Tent", x: width * 0.15, y: height * 0.78 },
+    { kind: "tent", name: "Sarah's Tent", x: width * 0.32, y: height * 0.22 },
+    // Genesis 23 — the cave Abraham bought to bury Sarah in.
+    { kind: "cave", name: "Cave of Machpelah", x: width * 0.78, y: height * 0.8 },
+    { kind: "house", name: "Lot's House", x: width * 0.8, y: height * 0.22 },
+  ];
 
-  return { tiles, landmark };
+  return { tiles, plans };
 }
 
 /** The wilderness: sand to the horizon, one oasis, wind-worn stone. */
@@ -141,9 +189,14 @@ function exodusBiome(zone: ZoneDefinition, random: Random): BiomeResult {
   });
 
   // A people who never stay anywhere long pitch camp by the water.
-  const landmark = placeLandmark(tiles, width, height, oasis.cx + 8, oasis.cy, "tent", "The Camp");
+  const plans: StructurePlan[] = [
+    { kind: "tent", name: "The Camp", x: oasis.cx + 8, y: oasis.cy },
+    { kind: "tent", name: "Jethro's Tent", x: width * 0.72, y: height * 0.24 },
+    { kind: "cave", name: "Cave at Sinai", x: width * 0.86, y: height * 0.8 },
+    { kind: "house", name: "The Overseer's House", x: width * 0.16, y: height * 0.22 },
+  ];
 
-  return { tiles, landmark };
+  return { tiles, plans };
 }
 
 /** The royal city: a street grid of building blocks around open plazas. */
@@ -173,9 +226,15 @@ function kingsBiome(zone: ZoneDefinition, random: Random): BiomeResult {
   }
 
   // Every court kept a treasury below ground, not above it.
-  const landmark = placeLandmark(tiles, width, height, width * 0.3, height * 0.78, "cave", "The Undercroft");
+  const plans: StructurePlan[] = [
+    { kind: "cave", name: "The Undercroft", x: width * 0.3, y: height * 0.78 },
+    { kind: "house", name: "The Inn at the Gate", x: width * 0.22, y: height * 0.24 },
+    { kind: "house", name: "The Merchant's House", x: width * 0.68, y: height * 0.8 },
+    { kind: "house", name: "The House of David", x: width * 0.78, y: height * 0.26 },
+    { kind: "tent", name: "Market Pavilion", x: width * 0.5, y: height * 0.2 },
+  ];
 
-  return { tiles, landmark };
+  return { tiles, plans };
 }
 
 /** The highlands: dry, rocky, windswept, with a single brook. */
@@ -191,9 +250,14 @@ function prophetsBiome(zone: ZoneDefinition, random: Random): BiomeResult {
 
   // 1 Kings 19 — a prophet hiding from a king in a cave at Horeb is this
   // chapter in one image.
-  const landmark = placeLandmark(tiles, width, height, width * 0.82, height * 0.22, "cave", "Elijah's Cave");
+  const plans: StructurePlan[] = [
+    { kind: "cave", name: "Elijah's Cave", x: width * 0.82, y: height * 0.22 },
+    { kind: "house", name: "School of the Prophets", x: width * 0.2, y: height * 0.25 },
+    { kind: "tent", name: "The Shepherd's Tent", x: width * 0.3, y: height * 0.78 },
+    { kind: "house", name: "The Widow's House", x: width * 0.72, y: height * 0.78 },
+  ];
 
-  return { tiles, landmark };
+  return { tiles, plans };
 }
 
 /** Galilee: a great lake filling one side of the map, reeds at its shore. */
@@ -220,17 +284,15 @@ function gospelBiome(zone: ZoneDefinition, random: Random): BiomeResult {
 
   // Pitched on the dry shore, opposite whichever side the lake claimed —
   // Peter and Andrew's trade, not a stranger's.
-  const landmark = placeLandmark(
-    tiles,
-    width,
-    height,
-    east ? width * 0.12 : width * 0.88,
-    height * 0.78,
-    "tent",
-    "The Fisherman's Tent",
-  );
+  const dry = east ? 0.14 : 0.86;
+  const plans: StructurePlan[] = [
+    { kind: "tent", name: "The Fisherman's Tent", x: width * dry, y: height * 0.78 },
+    { kind: "house", name: "Peter's House", x: width * (east ? 0.3 : 0.7), y: height * 0.25 },
+    { kind: "house", name: "The Tax Collector's House", x: width * 0.5, y: height * 0.2 },
+    { kind: "cave", name: "The Garden Tomb", x: width * 0.5, y: height * 0.82 },
+  ];
 
-  return { tiles, landmark };
+  return { tiles, plans };
 }
 
 /** The new creation: scorched ground, dark pools, ruin rather than one wound. */
@@ -252,9 +314,14 @@ function revelationBiome(zone: ZoneDefinition, random: Random): BiomeResult {
   }
 
   // Revelation 9 — smoke rising from a shaft into the bottomless pit.
-  const landmark = placeLandmark(tiles, width, height, width * 0.25, height * 0.25, "cave", "The Abyss");
+  const plans: StructurePlan[] = [
+    { kind: "cave", name: "The Abyss", x: width * 0.25, y: height * 0.25 },
+    { kind: "house", name: "The Ruined Chapel", x: width * 0.75, y: height * 0.25 },
+    { kind: "tent", name: "The Survivors' Camp", x: width * 0.25, y: height * 0.8 },
+    { kind: "house", name: "The Watchtower", x: width * 0.78, y: height * 0.8 },
+  ];
 
-  return { tiles, landmark };
+  return { tiles, plans };
 }
 
 /* ------------------------------------------------------------- generation toolkit */
@@ -296,40 +363,66 @@ function patch(
   });
 }
 
-/**
- * Stamps a named landmark near the given point, nudged to the nearest open
- * ground so it doesn't land in the middle of a lake or a building the biome
- * already placed. Always somewhere — worst case it overwrites whatever's at
- * the exact target rather than silently vanishing the landmark.
- */
-function placeLandmark(
-  tiles: Grid,
-  width: number,
-  height: number,
-  targetX: number,
-  targetY: number,
-  kind: "tent" | "cave",
-  name: string,
-): Landmark {
-  const OPEN: TerrainKind[] = ["grass", "path", "sand", "flowers"];
-  const originX = Math.round(clampNumber(targetX, 2, width - 3));
-  const originY = Math.round(clampNumber(targetY, 2, height - 3));
+const OPEN_FOR_BUILDINGS: TerrainKind[] = ["grass", "path", "sand", "flowers"];
 
-  for (let radius = 0; radius < 10; radius++) {
-    for (let dy = -radius; dy <= radius; dy++) {
-      for (let dx = -radius; dx <= radius; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
-        const tx = originX + dx;
-        const ty = originY + dy;
-        if (!OPEN.includes(tiles[ty]?.[tx] as TerrainKind)) continue;
-        tiles[ty][tx] = kind;
-        return { name, kind, tx, ty };
+/**
+ * Stamps each planned structure at the valid spot nearest its target: a
+ * footprint of open ground, a doorstep below it, and room to walk up to it.
+ * Never on the centre spawn clearing or the paths to the exits, and never
+ * crowding another building. A structure that genuinely can't be fitted is
+ * dropped rather than forced onto water.
+ */
+function placeStructures(tiles: Grid, zone: ZoneDefinition, plans: StructurePlan[]): Structure[] {
+  const { width, height } = zone.tiles;
+  const centre = { x: Math.floor(width / 2), y: Math.floor(height / 2) };
+  const placed: Structure[] = [];
+
+  const isOpen = (tx: number, ty: number) => OPEN_FOR_BUILDINGS.includes(tiles[ty]?.[tx] as TerrainKind);
+  const reserved = (tx: number, ty: number) =>
+    (Math.abs(tx - centre.x) <= 7 && Math.abs(ty - centre.y) <= 7) || (ty >= centre.y - 2 && ty <= centre.y + 3);
+
+  const fits = (tx: number, ty: number, w: number) => {
+    const half = (w - 1) / 2;
+    if (tx - half < 1 || tx + half > width - 2 || ty < 2 || ty > height - 5) return false;
+    for (let dx = -half; dx <= half; dx++) {
+      if (!isOpen(tx + dx, ty) || reserved(tx + dx, ty)) return false;
+    }
+    // Open ground in front of the whole building, not just the door, so nothing
+    // crowds its front.
+    for (let dx = -half; dx <= half; dx++) {
+      if (!isOpen(tx + dx, ty + 1) || reserved(tx + dx, ty + 1)) return false;
+      if (!isOpen(tx + dx, ty + 2) || reserved(tx + dx, ty + 2)) return false;
+    }
+    return placed.every((other) => Math.abs(other.tx - tx) + Math.abs(other.ty - ty) >= 7);
+  };
+
+  for (const plan of plans) {
+    const w = STRUCTURE_WIDTH[plan.kind];
+    const originX = Math.round(plan.x);
+    const originY = Math.round(plan.y);
+    let spot: { tx: number; ty: number } | undefined;
+
+    const reach = Math.max(width, height);
+    for (let radius = 0; radius < reach && !spot; radius++) {
+      for (let dy = -radius; dy <= radius && !spot; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+          if (fits(originX + dx, originY + dy, w)) {
+            spot = { tx: originX + dx, ty: originY + dy };
+            break;
+          }
+        }
       }
     }
+    if (!spot) continue;
+
+    const half = (w - 1) / 2;
+    for (let dx = -half; dx <= half; dx++) tiles[spot.ty][spot.tx + dx] = "building";
+    for (let dx = -1; dx <= 1; dx++) tiles[spot.ty + 1][spot.tx + dx] = "path";
+    placed.push({ id: `s${placed.length}`, name: plan.name, kind: plan.kind, tx: spot.tx, ty: spot.ty, w });
   }
 
-  tiles[originY][originX] = kind;
-  return { name, kind, tx: originX, ty: originY };
+  return placed;
 }
 
 function clampNumber(value: number, min: number, max: number) {
@@ -411,7 +504,7 @@ function forEachTile(width: number, height: number, visit: (tx: number, ty: numb
   for (let ty = 0; ty < height; ty++) for (let tx = 0; tx < width; tx++) visit(tx, ty);
 }
 
-function hash(value: string) {
+export function hash(value: string) {
   let result = 2166136261;
   for (let i = 0; i < value.length; i++) {
     result ^= value.charCodeAt(i);
@@ -420,7 +513,7 @@ function hash(value: string) {
   return result >>> 0;
 }
 
-function seededRandom(seed: number): Random {
+export function seededRandom(seed: number): Random {
   let state = seed || 1;
   return () => {
     state ^= state << 13;

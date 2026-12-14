@@ -59,7 +59,7 @@ const DECALS = {
 // Marks that should sit softly in the ground rather than read as drawn on it.
 const DECAL_ALPHA = { decal_crack: 0.4, decal_ripple: 0.6, decal_ash: 0.7, decal_moss: 0.6, decal_pebbles: 0.85 };
 
-const SOLID_AS_GROUND = new Set(["tree", "rock", "tent", "cave"]);
+const SOLID_AS_GROUND = new Set(["tree", "rock", "tent", "cave", "building"]);
 
 function pick(list, roll) {
   const total = list.reduce((sum, [, weight]) => sum + weight, 0);

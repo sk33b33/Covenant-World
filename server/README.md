@@ -103,19 +103,25 @@ are structurally different maps.
 
 ## Landmarks
 
-Each zone places exactly one named, solid structure — a tent or a cave —
-somewhere away from the spawn box and the exit path, via `placeLandmark` in
-`terrain.ts`. They're real places, not decoration: Abraham's Tent in Genesis,
-The Camp pitched by Exodus's oasis, The Undercroft beneath Kings, Elijah's
-Cave in the Prophets highlands (1 Kings 19), The Fisherman's Tent on
-Gospel's shore, The Abyss in Revelation (Rev 9).
+Each zone places several named, enterable structures — tents, caves and
+houses — via `placeStructures` in `terrain.ts`, each only where there is open
+ground in front of it, clear of the spawn box and the exit path. They are real
+places: Abraham's Tent, Sarah's Tent, the Cave of Machpelah and Lot's House in
+Genesis; The Camp, Jethro's Tent, the Cave at Sinai and the Overseer's House
+in Exodus; The Inn at the Gate, The House of David and The Undercroft in
+Kings; Elijah's Cave and the School of the Prophets in the highlands; Peter's
+House, the Tax Collector's House and the Garden Tomb at Gospel's lake; and the
+Abyss, the Ruined Chapel and the Watchtower in Revelation.
 
-**Nothing is behind the door yet.** No shop, no interior, no interaction —
-walking up to one only shows its name, the same way a player's nameplate
-floats above them. That's deliberate: the seam for a real shop system is now
-in one place (`TileMap.landmarks`, served over the same `/zones/:id/terrain.json`
-the client already fetches) rather than invented alongside fake "press E"
-prompts that would have led nowhere.
+Walking up into a door goes inside. The server hands the client off to an
+interior zone (`<zone>:<structure id>`, e.g. `genesis:s0`) whose map
+`interiors.ts` generates for that kind of structure; stepping onto the
+doormat hands you back to the doorstep. Structures are served over the same
+`/zones/:id/terrain.json` the client already fetches, in `TileMap.structures`.
+
+Villagers (`npcs.ts`) live in the room state beside the animals: solid,
+named, wandering a short leash, and talkable — facing one and sending `talk`
+answers with an `npc:talk` message carrying their next line.
 
 Walking off the map edge and walking into a tree are deliberately different:
 the first is travel to the neighbouring zone, the second is just a wall.
