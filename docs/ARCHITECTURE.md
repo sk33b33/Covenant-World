@@ -94,6 +94,12 @@ onto a doorstep or into a narrow passage (so they can't wall anyone in or
 out), and say the next line of their conversation when you face them and press
 <kbd>E</kbd>.
 
+They also react to players (`NpcCrowd.react`, a few times a second): a glyph
+pops up over their head when they notice a newcomer (the `emote`/`emoteSeq`
+fields on the state), they turn to face you and stop to watch for a few
+seconds, children trot over, survivors shy away, and they remember who they've
+spoken with — a first greeting by name, a "welcome back" after a while.
+
 ## Components
 
 ```

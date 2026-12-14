@@ -20,6 +20,12 @@ export const Npc = schema(
     dir: t.string().default("down"),
     moving: t.boolean().default(false),
     stepMs: t.uint16().default(450),
+    /**
+     * A little glyph over their head — "!" "?" "♪" "♥" "…" "$". The client pops
+     * it up whenever `emoteSeq` changes, so the same glyph can fire twice.
+     */
+    emote: t.string().default(""),
+    emoteSeq: t.uint8().default(0),
   },
   "Npc",
 );
@@ -209,6 +215,56 @@ const INDOOR_LOOKS: Record<string, string[]> = {
   cave: ["prophet", "traveler", "elder", "survivor"],
 };
 
+/** What each kind of villager does when they first notice a stranger. */
+const NOTICE_EMOTE: Record<string, string> = {
+  shepherd: "♪", farmer: "♪", merchant: "$", elder: "♥", child: "♪", woman: "♥",
+  guard: "!", priest: "♥", fisher: "♪", prophet: "?", traveler: "?", survivor: "…",
+};
+
+/** First words to someone they haven't met. {name} is the player's name. */
+const FIRST_GREETING: Record<string, string> = {
+  shepherd: "Peace be with you, {name}. Mind the sheep.",
+  farmer: "Well met, {name}!",
+  merchant: "{name}! Come, come — see what I have.",
+  elder: "Ah, {name}. Sit with an old man a moment.",
+  child: "Hi, {name}! Are you new?",
+  woman: "Welcome, {name}. Have you eaten?",
+  guard: "State your business, {name}.",
+  priest: "Peace be upon you, {name}.",
+  fisher: "Morning, {name}. The fish are biting. Mostly.",
+  prophet: "I have been expecting you, {name}.",
+  traveler: "Oh! Hello, {name}. Another traveller.",
+  survivor: "...{name}? You're real. Good.",
+};
+
+/** First words to someone they've already spoken with and who has been away a while. */
+const RETURN_GREETING: Record<string, string> = {
+  shepherd: "Back again, {name}? The flock remembers you.",
+  farmer: "{name}! Still on the road, I see.",
+  merchant: "{name}, my favourite window-shopper.",
+  elder: "{name}. I was just thinking of you.",
+  child: "{name}!! You came back!",
+  woman: "{name}, there you are. Sit, sit.",
+  guard: "You again, {name}. Keep it quiet.",
+  priest: "Welcome back, {name}.",
+  fisher: "{name}! Come to help with the nets?",
+  prophet: "You return, {name}. Good.",
+  traveler: "{name}! We keep crossing paths.",
+  survivor: "Still alive, {name}. Good.",
+};
+
+/** How close a stranger has to come before anyone notices. */
+const NOTICE_TILES = 4.5;
+/** How close before they stop what they're doing to watch you. */
+const WATCH_TILES = 3.2;
+/** How long they keep an eye on someone, and how long before they'd greet the same person again. */
+const ATTENTION_MS = 7000;
+const GREET_COOLDOWN_MS = 45_000;
+/** Someone who has spoken with them and been gone this long gets a "welcome back". */
+const RETURN_AFTER_MS = 60_000;
+/** Children are drawn to strangers and trot over to them. */
+const CHILD_APPROACH_TILES = 6.5;
+
 export const NPCS_PER_ZONE = 12;
 
 /**
@@ -253,7 +309,19 @@ type Brain = {
   heading: (typeof STEPS)[number];
   lines: string[];
   nextLine: number;
+  look: string;
+  /** Who they are keeping an eye on, and since when. */
+  watching: { id: string; since: number } | null;
+  /** When they last reacted to each player, so they don't greet the same one over and over. */
+  seen: Map<string, number>;
+  /** Players they have talked with: how many times, and when last. */
+  met: Map<string, { talks: number; last: number }>;
+  /** A stranger they're walking over to (children). */
+  approach: { tx: number; ty: number } | null;
 };
+
+/** A player as the villagers see them. */
+export type Watcher = { id: string; name: string; tx: number; ty: number; inBattle: boolean };
 
 export type NpcSpec = {
   theme: ZoneTheme;
@@ -376,6 +444,11 @@ export class NpcCrowd {
         heading: STEPS[Math.floor(Math.random() * STEPS.length)],
         lines: mixed,
         nextLine: Math.floor(Math.random() * mixed.length),
+        look,
+        watching: null,
+        seen: new Map(),
+        met: new Map(),
+        approach: null,
       });
       made++;
     }
@@ -405,9 +478,11 @@ export class NpcCrowd {
 
   /**
    * Someone spoke to this NPC: stop and turn to face them for a while, and
-   * hand back the next line of their conversation.
+   * hand back what they say. They remember who they've spoken with: a stranger
+   * gets a first greeting by name, someone back after a while gets a welcome
+   * back, and otherwise the conversation moves on to the next line.
    */
-  talk(npc: Npc, facing: "up" | "down" | "left" | "right", now: number) {
+  talk(npc: Npc, facing: "up" | "down" | "left" | "right", now: number, player: { id: string; name: string }) {
     const id = [...this.npcs].find(([, candidate]) => candidate === npc)?.[0];
     const brain = id ? this.brains.get(id) : undefined;
     if (!brain) return undefined;
@@ -415,9 +490,117 @@ export class NpcCrowd {
     const opposite = { up: "down", down: "up", left: "right", right: "left" } as const;
     npc.dir = opposite[facing];
     brain.idleUntil = Math.max(brain.idleUntil, now + 7000);
-    const text = brain.lines[brain.nextLine % brain.lines.length];
-    brain.nextLine++;
+    brain.watching = { id: player.id, since: now };
+
+    const memory = brain.met.get(player.id);
+    let text: string;
+    if (!memory) {
+      text = (FIRST_GREETING[brain.look] ?? "Hello, {name}.").replace("{name}", player.name);
+    } else if (now - memory.last > RETURN_AFTER_MS) {
+      text = (RETURN_GREETING[brain.look] ?? "Welcome back, {name}.").replace("{name}", player.name);
+    } else {
+      text = brain.lines[brain.nextLine % brain.lines.length];
+      brain.nextLine++;
+    }
+    brain.met.set(player.id, { talks: (memory?.talks ?? 0) + 1, last: now });
+    this.setEmote(npc, memory ? "♥" : NOTICE_EMOTE[brain.look] ?? "!");
     return { name: npc.name, title: npc.title, text };
+  }
+
+  /** A player left the zone; nobody needs to remember them any more. */
+  forget(playerId: string) {
+    for (const brain of this.brains.values()) {
+      brain.met.delete(playerId);
+      brain.seen.delete(playerId);
+      if (brain.watching?.id === playerId) brain.watching = null;
+    }
+  }
+
+  private setEmote(npc: Npc, glyph: string) {
+    npc.emote = glyph;
+    npc.emoteSeq = (npc.emoteSeq + 1) % 256;
+  }
+
+  /**
+   * How people respond to players near them: notice a newcomer (a glyph over
+   * their head, once per visit), turn to face them and stop to watch for a
+   * while, and — depending on who they are — children trot over, survivors
+   * shy away. Runs a few times a second, not every tick.
+   */
+  react(now: number, players: Watcher[]) {
+    for (const [id, npc] of this.npcs) {
+      const brain = this.brains.get(id);
+      if (!brain) continue;
+
+      let nearest: Watcher | undefined;
+      let nearestDistance = Infinity;
+      for (const player of players) {
+        if (player.inBattle) continue;
+        const distance = Math.hypot(player.tx - npc.tx, player.ty - npc.ty);
+        if (distance < nearestDistance) {
+          nearest = player;
+          nearestDistance = distance;
+        }
+      }
+
+      // Children spot a stranger from further off than anyone else.
+      if (!nearest || nearestDistance > (brain.look === "child" ? CHILD_APPROACH_TILES : NOTICE_TILES)) {
+        brain.watching = null;
+        brain.approach = null;
+        continue;
+      }
+
+      // Newly noticed: a glyph, unless we reacted to this same person recently.
+      if (brain.watching?.id !== nearest.id) {
+        brain.watching = { id: nearest.id, since: now };
+        if (now - (brain.seen.get(nearest.id) ?? -Infinity) > GREET_COOLDOWN_MS) {
+          brain.seen.set(nearest.id, now);
+          this.setEmote(npc, brain.met.has(nearest.id) ? "♥" : NOTICE_EMOTE[brain.look] ?? "!");
+        }
+      }
+
+      // After a while they lose interest and go back to what they were doing.
+      const interested = now - brain.watching.since < ATTENTION_MS;
+      brain.approach = null;
+      if (!interested) continue;
+
+      if (!npc.moving) {
+        const dx = nearest.tx - npc.tx;
+        const dy = nearest.ty - npc.ty;
+        npc.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+      }
+
+      if (brain.look === "child" && nearestDistance > 2.2 && nearestDistance <= CHILD_APPROACH_TILES) {
+        brain.approach = { tx: nearest.tx, ty: nearest.ty };
+        brain.idleUntil = 0;
+      } else if (brain.look === "survivor" && nearestDistance <= 2.2 && !npc.moving) {
+        this.shyAway(npc, brain, nearest, now);
+      } else if (nearestDistance <= WATCH_TILES) {
+        // Stand still and watch them go by.
+        brain.idleUntil = Math.max(brain.idleUntil, now + 1000);
+        brain.stepsLeft = 0;
+      }
+    }
+  }
+
+  /** Back off from someone who got too close. */
+  private shyAway(npc: Npc, brain: Brain, from: Watcher, now: number) {
+    const options = STEPS.filter((step) => this.isFree(npc, brain, npc.tx + step.dx, npc.ty + step.dy)).filter(
+      (step) => Math.hypot(from.tx - (npc.tx + step.dx), from.ty - (npc.ty + step.dy)) > Math.hypot(from.tx - npc.tx, from.ty - npc.ty),
+    );
+    if (options.length === 0) return;
+    this.takeStep(npc, brain, options[Math.floor(Math.random() * options.length)], now);
+    brain.idleUntil = brain.stepEndsAt + 1200;
+    brain.stepsLeft = 0;
+  }
+
+  private takeStep(npc: Npc, brain: Brain, step: (typeof STEPS)[number], now: number) {
+    brain.heading = step;
+    npc.tx += step.dx;
+    npc.ty += step.dy;
+    npc.dir = step.dir;
+    npc.moving = true;
+    brain.stepEndsAt = now + npc.stepMs;
   }
 
   update(now: number) {
@@ -429,6 +612,21 @@ export class NpcCrowd {
         if (now < brain.stepEndsAt) continue;
         npc.moving = false;
       }
+
+      // Heading for a stranger: take whichever free step gets closest.
+      if (brain.approach) {
+        const { tx, ty } = brain.approach;
+        const here = Math.hypot(tx - npc.tx, ty - npc.ty);
+        const closer = STEPS.filter((step) => this.isFree(npc, brain, npc.tx + step.dx, npc.ty + step.dy))
+          .map((step) => ({ step, distance: Math.hypot(tx - (npc.tx + step.dx), ty - (npc.ty + step.dy)) }))
+          .filter((option) => option.distance < here)
+          .sort((a, b) => a.distance - b.distance)[0];
+        if (closer) {
+          this.takeStep(npc, brain, closer.step, now);
+          continue;
+        }
+      }
+
       if (now < brain.idleUntil) continue;
 
       // Mostly just stand there, glancing about.
@@ -448,12 +646,7 @@ export class NpcCrowd {
         continue;
       }
 
-      brain.heading = step;
-      npc.tx += step.dx;
-      npc.ty += step.dy;
-      npc.dir = step.dir;
-      npc.moving = true;
-      brain.stepEndsAt = now + npc.stepMs;
+      this.takeStep(npc, brain, step, now);
       brain.stepsLeft--;
 
       if (brain.stepsLeft <= 0) brain.idleUntil = brain.stepEndsAt + 1500 + Math.random() * 4500;
@@ -471,7 +664,12 @@ export class NpcCrowd {
   private isFree(npc: Npc, brain: Brain, tx: number, ty: number) {
     if (!isWalkableTile(this.terrain, tx, ty)) return false;
     if (this.isOffLimits(tx, ty)) return false;
-    if (Math.max(Math.abs(tx - brain.homeX), Math.abs(ty - brain.homeY)) > brain.leash) return false;
+    // A leash, but one that only stops them going further out: someone who has
+    // been drawn past it (chasing a stranger, shying away) can always walk home.
+    const reach = brain.leash + (brain.approach ? 5 : 0);
+    const away = Math.max(Math.abs(tx - brain.homeX), Math.abs(ty - brain.homeY));
+    const now = Math.max(Math.abs(npc.tx - brain.homeX), Math.abs(npc.ty - brain.homeY));
+    if (away > reach && away >= now) return false;
     if (this.npcAt(tx, ty, npc)) return false;
     return !this.isBlocked(tx, ty);
   }

@@ -888,6 +888,7 @@ function removeNpcEntry(id) {
   entry.shadow.geometry.dispose();
   entry.shadow.material.dispose();
   entry.label.remove();
+  entry.bubble?.remove();
   renderedNpcs.delete(id);
 }
 
@@ -932,7 +933,8 @@ function updateNpcs(now) {
       label.className = "label npc";
       label.textContent = npc.name;
       labelsEl.appendChild(label);
-      entry = { x: targetX, z: targetZ, sprite, shadow, label, walkClock: 0 };
+      // emoteSeq starts at its current value so a glyph from before we arrived doesn't pop up.
+      entry = { x: targetX, z: targetZ, sprite, shadow, label, walkClock: 0, emoteSeq: npc.emoteSeq, bubble: null, bubbleUntil: 0 };
       renderedNpcs.set(id, entry);
     }
 
@@ -961,6 +963,34 @@ function updateNpcs(now) {
     entry.sprite.scale.set(pose.w, pose.h, 1);
     entry.sprite.position.set(entry.x, pose.h / 2 + bob, entry.z);
     entry.shadow.position.set(entry.x, 0.5, entry.z + 6);
+
+    // A glyph pops up over their head whenever the server says they've reacted.
+    if (npc.emoteSeq !== entry.emoteSeq) {
+      entry.emoteSeq = npc.emoteSeq;
+      if (npc.emote && self && Math.hypot(self.x - entry.x, self.y - entry.z) < config.tileSize * 9) {
+        if (!entry.bubble) {
+          entry.bubble = document.createElement("div");
+          entry.bubble.className = "bubble";
+          labelsEl.appendChild(entry.bubble);
+        }
+        entry.bubble.textContent = npc.emote;
+        // Restart the pop-in animation even if the glyph is the same as last time.
+        entry.bubble.style.animation = "none";
+        void entry.bubble.offsetWidth;
+        entry.bubble.style.animation = "";
+        entry.bubbleUntil = now + 2400;
+      }
+    }
+    if (entry.bubble) {
+      if (now < entry.bubbleUntil) {
+        const at = worldToScreen(entry.x, pose.h + bob + 30, entry.z);
+        entry.bubble.style.left = `${at.x}px`;
+        entry.bubble.style.top = `${at.y}px`;
+        entry.bubble.style.display = at.behind ? "none" : "block";
+      } else {
+        entry.bubble.style.display = "none";
+      }
+    }
 
     // A name tag only when you're close enough to say hello.
     const near = self && Math.hypot(self.x - entry.x, self.y - entry.z) < config.tileSize * 3.4;

@@ -17,7 +17,7 @@ import { OPPOSITE_EDGE, getZone, isValidEntry, type Edge, type ZoneDefinition } 
 import { isWalkableTile, terrainAt, type TileMap } from "../terrain.js";
 import { getTileMap, interiorZoneId, resolveZone } from "../interiors.js";
 import { Animal, AnimalHerd } from "../animals.js";
-import { Npc, NpcCrowd, reservedTiles } from "../npcs.js";
+import { Npc, NpcCrowd, reservedTiles, type Watcher } from "../npcs.js";
 import type { BattleOptions, BattleResult } from "./BattleRoom.js";
 
 export const Player = schema(
@@ -68,6 +68,9 @@ export type ZoneState = SchemaType<typeof ZoneState>;
 
 type Input = { up: boolean; down: boolean; left: boolean; right: boolean };
 
+/** How often villagers check who is nearby. */
+const REACTION_INTERVAL_MS = 200;
+
 const NO_INPUT: Input = { up: false, down: false, left: false, right: false };
 
 type Direction = "up" | "down" | "left" | "right";
@@ -109,6 +112,7 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
 
   /** Its people — solid, talkable, some of them indoors. */
   private crowd!: NpcCrowd;
+  private lastReaction = 0;
 
   /** Step and turn timing per player. */
   private motion = new Map<string, Motion>();
@@ -199,6 +203,7 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
     this.visible.delete(client.sessionId);
     this.departing.delete(client.sessionId);
     this.cancelChallengesInvolving(client.sessionId);
+    this.crowd.forget(client.sessionId);
     client.view?.clear();
   }
 
@@ -354,7 +359,7 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
     const npc = this.crowd.npcAt(player.tx + step.dx, player.ty + step.dy);
     if (!npc) return;
 
-    const spoken = this.crowd.talk(npc, direction, Date.now());
+    const spoken = this.crowd.talk(npc, direction, Date.now(), { id: client.sessionId, name: player.name });
     if (spoken) client.send("npc:talk", spoken);
   }
 
@@ -544,6 +549,13 @@ export class ZoneRoom extends Room<{ state: ZoneState }> {
 
     // After players, so a tile a player just claimed this tick is already theirs.
     this.herd.update(now);
+    // Villagers look around a few times a second rather than every tick.
+    if (now - this.lastReaction >= REACTION_INTERVAL_MS) {
+      this.lastReaction = now;
+      const watchers: Watcher[] = [];
+      this.state.players.forEach((player, id) => watchers.push({ id, name: player.name, tx: player.tx, ty: player.ty, inBattle: player.inBattle }));
+      this.crowd.react(now, watchers);
+    }
     this.crowd.update(now);
   }
 }
