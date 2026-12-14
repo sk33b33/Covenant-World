@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { billboardPoint, buildBillboardLayer, buildShadowLayer } from "./billboards.js";
 import { buildGround } from "./ground.js";
 import { FLORA_KINDS, scatterFlora } from "./flora.js";
-import { createClouds, createGlowLayer, createParticles, createWaterOverlay } from "./atmosphere.js";
+import { createClouds, createGlowLayer, createParticles, createWaterOverlay, FIREFLIES, hasFireflies } from "./atmosphere.js";
 import { createFauna } from "./fauna.js";
 import { hash2 } from "./noise.js";
 
@@ -225,20 +225,30 @@ export function buildZone({ terrainData, bundle, themeKey, config, tileAt, tileN
   const glowLayer = createGlowLayer(glows);
   if (glowLayer) {
     group.add(glowLayer.object);
-    updaters.push((now) => glowLayer.update(now));
+    updaters.push((now, dt, focus, env) => glowLayer.update(now, env));
   }
 
   if (ground.waterTiles.length) {
     const spec = THEME_WATER[themeKey] ?? THEME_WATER.light;
-    group.add(createWaterOverlay({ mask: ground.mask, width, height, ...spec }).object);
+    const water = createWaterOverlay({ mask: ground.mask, width, height, ...spec });
+    group.add(water.object);
+    updaters.push((now, dt, focus, env) => water.update(env));
   }
 
   const cloudSpec = THEME_CLOUDS[themeKey] ?? THEME_CLOUDS.light;
-  group.add(createClouds({ width, height, ...cloudSpec }).object);
+  const clouds = createClouds({ width, height, ...cloudSpec });
+  group.add(clouds.object);
+  updaters.push((now, dt, focus, env) => clouds.update(env));
 
   const motes = createParticles(themeKey);
   group.add(motes.object);
-  updaters.push((now, dt, focus) => motes.update(now, dt, focus));
+  updaters.push((now, dt, focus, env) => motes.update(now, dt, focus, env));
+
+  if (hasFireflies(themeKey)) {
+    const fireflies = createParticles(themeKey, FIREFLIES);
+    group.add(fireflies.object);
+    updaters.push((now, dt, focus, env) => fireflies.update(now, dt, focus, env));
+  }
 
   const isWater = (tx, ty) => tileAt(tx, ty) === "water";
   const fauna = createFauna({
@@ -252,15 +262,15 @@ export function buildZone({ terrainData, bundle, themeKey, config, tileAt, tileN
     shadowTexture,
   });
   group.add(fauna.group);
-  updaters.push((now, dt, focus) => fauna.update(now, dt, focus));
+  updaters.push((now, dt, focus, env) => fauna.update(now, dt, focus, env));
 
   return {
     group,
     groundTexture,
     width,
     height,
-    update(now, dt, focus) {
-      for (const update of updaters) update(now, dt, focus);
+    update(now, dt, focus, env) {
+      for (const update of updaters) update(now, dt, focus, env);
     },
   };
 }

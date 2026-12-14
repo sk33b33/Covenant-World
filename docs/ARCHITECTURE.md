@@ -289,3 +289,21 @@ named person. Finishing one makes the giver ready to pay out. The server
 decides everything and sends the client a `quest:state` (journal, glyphs for
 villagers, items for this zone) and `quest:toast`s; the client only draws them
 and asks for the state once it is listening (`quest:hello`).
+
+## Rendering finish
+
+The world is a real 3D scene with pixel-art sprites in it (`client/world/`),
+and a few layers make it read as a lit place rather than a flat picture:
+
+- **Time of day** (`daynight.js`): an eight-minute day read from the wall clock,
+  so every player sees the same hour. It sets the sun and ambient light, the
+  sky and fog colour, a tint multiplied onto every unlit sprite (sprites don't
+  respond to scene lights), how brightly lamps and windows glow, and what is
+  out: pollen by day, fireflies after dark, butterflies and doves asleep.
+  Revelation never sees a bright noon. `?time=0.5` pins the hour (0 is
+  midnight) for testing and screenshots.
+- **Finish** (`postfx.js`): bloom on lamps, windows and embers, a tilt-shift
+  blur toward the top and bottom of the frame, and a light colour grade. It
+  costs GPU time, so it switches itself off (and remembers that) on a machine
+  that runs it below about 22fps; `?fx=0` / `?fx=1` force it off / on.
+- Small things: footstep puffs in the colour of the ground, a clock in the HUD.

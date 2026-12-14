@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { frameTexture } from "./billboards.js";
+import { frameTexture, registerTinted } from "./billboards.js";
 import { hashString, mulberry32 } from "./noise.js";
 
 // Things that fly or swim. Unlike the walking animals (server state, solid —
@@ -76,7 +76,7 @@ export function createFauna({ sky, themeKey, zoneWidth, zoneHeight, tileSize, wa
   const materialFor = (name) => {
     let material = spriteMaterials.get(name);
     if (!material) {
-      material = new THREE.SpriteMaterial({ map: frameTexture(sky.img, sky.frames[name].frame, sky.size), alphaTest: 0.5 });
+      material = registerTinted(new THREE.SpriteMaterial({ map: frameTexture(sky.img, sky.frames[name].frame, sky.size), alphaTest: 0.5 }));
       spriteMaterials.set(name, material);
     }
     return material;
@@ -131,7 +131,7 @@ export function createFauna({ sky, themeKey, zoneWidth, zoneHeight, tileSize, wa
     const fishMaterial = new THREE.SpriteMaterial({ map: frameTexture(sky.img, fishFrame, sky.size), alphaTest: 0.5 });
     for (let i = 0; i < Math.min(8, open.length); i++) {
       const tile = open[Math.floor(rng() * open.length)];
-      const sprite = new THREE.Sprite(fishMaterial.clone());
+      const sprite = new THREE.Sprite(registerTinted(fishMaterial.clone()));
       sprite.scale.set(fishFrame.w * 1.2, fishFrame.h * 1.2, 1);
       sprite.visible = false;
       group.add(sprite);
@@ -167,13 +167,16 @@ export function createFauna({ sky, themeKey, zoneWidth, zoneHeight, tileSize, wa
 
   return {
     group,
-    update(now, dt, focus) {
+    update(now, dt, focus, env) {
       const t = now / 1000;
+      const night = env?.night ?? 0;
 
       for (const f of flyers) {
         const near = Math.abs(f.ax - focus.x) < f.spec.radius + NEAR && Math.abs(f.az - focus.z) < f.spec.radius + NEAR;
-        f.sprite.visible = f.shadow.visible = near;
-        if (!near) continue;
+        // Butterflies, doves and dragonflies turn in at night; bats and ravens don't.
+        const asleep = night > 0.55 && !/^(bat|raven)/.test(f.spec.frames[0]);
+        f.sprite.visible = f.shadow.visible = near && !asleep;
+        if (!near || asleep) continue;
 
         const x = f.ax + Math.sin(t * f.w1 + f.p1) * f.r1 + Math.sin(t * f.w1 * 2.7 + f.p2) * f.r1 * 0.18;
         const z = f.az + Math.cos(t * f.w2 + f.p2) * f.r2 + Math.sin(t * f.w2 * 3.1 + f.p1) * f.r2 * 0.18;

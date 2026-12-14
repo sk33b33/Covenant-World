@@ -57,11 +57,14 @@ export function createGlowLayer(items) {
 
   return {
     object: mesh,
-    update(now) {
+    /** `env.glow` (0..1) is how dark it is: lamps and windows barely show at noon and blaze at night. */
+    update(now, env) {
       const t = now / 1000;
+      const glow = env?.glow ?? 0.75;
+      material.opacity = 0.3 + 0.55 * glow;
       placed.forEach((item, i) => {
         const flicker = 0.92 + 0.08 * Math.sin(t * 6.3 + item.phase) + 0.05 * Math.sin(t * 13.1 + item.phase * 2.3);
-        const s = item.size * flicker;
+        const s = item.size * flicker * (0.7 + 0.5 * glow);
         scale.set(s, s, 1);
         matrix.compose(item.at, BILLBOARD_QUATERNION, scale);
         mesh.setMatrixAt(i, matrix);
@@ -134,7 +137,13 @@ export function createWaterOverlay({ mask, width, height, tint = 0xbfe8ff, stren
   const geometry = new THREE.PlaneGeometry(width, height);
   geometry.rotateX(-Math.PI / 2);
   geometry.translate(width / 2, 0.35, height / 2);
-  return { object: new THREE.Mesh(geometry, material), update() {} };
+  return {
+    object: new THREE.Mesh(geometry, material),
+    // Less glitter under the moon.
+    update(env) {
+      material.uniforms.uStrength.value = strength * (1 - 0.5 * (env?.night ?? 0));
+    },
+  };
 }
 
 // ---------------------------------------------------------------- clouds
@@ -179,7 +188,13 @@ export function createClouds({ width, height, color = 0x10181c, opacity = 0.2 })
   const geometry = new THREE.PlaneGeometry(width, height);
   geometry.rotateX(-Math.PI / 2);
   geometry.translate(width / 2, 1.2, height / 2);
-  return { object: new THREE.Mesh(geometry, material), update() {} };
+  return {
+    object: new THREE.Mesh(geometry, material),
+    // Cloud shadows fade as the sun goes down — there's nothing to cast them.
+    update(env) {
+      material.uniforms.uOpacity.value = opacity * (1 - 0.7 * (env?.night ?? 0));
+    },
+  };
 }
 
 // ---------------------------------------------------------------- motes
@@ -189,19 +204,27 @@ export function createClouds({ width, height, color = 0x10181c, opacity = 0.2 })
  * sideways meander; `twinkle` pulses brightness (for additive, glowing motes).
  */
 export const PARTICLES = {
-  light: { count: 90, color: 0xfff2a0, additive: true, size: 9, opacity: 0.9, vel: [6, 2, 3], wobble: 14, twinkle: true, y: [6, 90] },
-  fire: { count: 110, color: 0xe8cf9a, additive: false, size: 7, opacity: 0.5, vel: [40, 0, 10], wobble: 5, twinkle: false, y: [2, 60] },
-  earth: { count: 60, color: 0xf6eeda, additive: false, size: 6, opacity: 0.4, vel: [5, 1, 2], wobble: 8, twinkle: false, y: [5, 100] },
+  light: { count: 90, color: 0xfff2a0, additive: true, size: 9, opacity: 0.9, vel: [6, 2, 3], wobble: 14, twinkle: true, y: [6, 90], night: "day" },
+  fire: { count: 110, color: 0xe8cf9a, additive: false, size: 7, opacity: 0.5, vel: [40, 0, 10], wobble: 5, twinkle: false, y: [2, 60], night: "day" },
+  earth: { count: 60, color: 0xf6eeda, additive: false, size: 6, opacity: 0.4, vel: [5, 1, 2], wobble: 8, twinkle: false, y: [5, 100], night: "day" },
   spirit: { count: 80, color: 0xdfe4e6, additive: false, size: 7, opacity: 0.55, vel: [48, -2, 14], wobble: 6, twinkle: false, y: [4, 80] },
   water: { count: 80, color: 0xc4f6ff, additive: true, size: 9, opacity: 0.85, vel: [4, 3, 2], wobble: 12, twinkle: true, y: [4, 70] },
   shadow: { count: 100, color: 0xff7a40, additive: true, size: 9, opacity: 0.95, vel: [6, 24, 4], wobble: 10, twinkle: true, y: [0, 150] },
 };
 
+/**
+ * After dark the pollen and dust give way to fireflies — slow, warm, blinking
+ * specks near the ground. Not in the desert or the ruins, which have their own.
+ */
+export const FIREFLIES = { count: 46, color: 0xd8ff70, additive: true, size: 11, opacity: 1, vel: [3, 0, 2], wobble: 30, twinkle: true, y: [6, 46], night: "only" };
+const FIREFLY_THEMES = new Set(["light", "earth", "spirit", "water"]);
+export const hasFireflies = (themeKey) => FIREFLY_THEMES.has(themeKey);
+
 const BOX = { x: 460, z: 360 };
 
 /** A volume of motes that follows the player, wrapping at its edges, so the air is always populated. */
-export function createParticles(themeKey) {
-  const spec = PARTICLES[themeKey] ?? PARTICLES.light;
+export function createParticles(themeKey, override) {
+  const spec = override ?? PARTICLES[themeKey] ?? PARTICLES.light;
   const rng = mulberry32(7);
   const n = spec.count;
   const positions = new Float32Array(n * 3);
@@ -239,10 +262,15 @@ export function createParticles(themeKey) {
   points.frustumCulled = false;
 
   const yRange = spec.y[1] - spec.y[0];
+  const object = points;
   return {
     object: points,
-    update(now, dt, focus) {
+    update(now, dt, focus, env) {
       const t = now / 1000;
+      const night = env?.night ?? 0;
+      // Daytime motes thin out after dark; fireflies only come out then.
+      material.opacity = spec.opacity * (spec.night === "only" ? Math.max(0, (night - 0.3) / 0.7) : spec.night === "day" ? 1 - 0.8 * night : 1);
+      object.visible = material.opacity > 0.01;
       for (let i = 0; i < n; i++) {
         const ix = i * 3;
         local[ix] += spec.vel[0] * dt + Math.sin(t * 0.7 + phase[i]) * spec.wobble * dt;

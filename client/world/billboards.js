@@ -10,8 +10,29 @@ import * as THREE from "three";
 export const BILLBOARD_QUATERNION = new THREE.Quaternion();
 const FLAT_QUATERNION = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
 
-/** Shared wind clock — advanced every frame from main.js. */
-export const windUniforms = { uTime: { value: 0 } };
+/**
+ * The colour of the light, as a multiplier on everything unlit (sprites don't
+ * respond to scene lights). Set by the time of day; see daynight.js.
+ */
+export const lightTint = new THREE.Color(1, 1, 1);
+
+/** Shared wind clock and light tint — advanced every frame from main.js. */
+export const windUniforms = { uTime: { value: 0 }, uTint: { value: lightTint } };
+
+const tinted = new Set();
+
+/** Have this sprite/basic material follow the light tint. Un-registers itself when disposed. */
+export function registerTinted(material) {
+  tinted.add(material);
+  material.color.copy(lightTint);
+  material.addEventListener("dispose", () => tinted.delete(material));
+  return material;
+}
+
+export function setLightTint(color) {
+  lightTint.copy(color);
+  for (const material of tinted) material.color.copy(color);
+}
 
 export function setBillboardOrientation(camera) {
   BILLBOARD_QUATERNION.copy(camera.quaternion);
@@ -49,9 +70,10 @@ const UNIT_PLANE = new THREE.PlaneGeometry(1, 1);
  */
 export function swayMaterial(map, { sway = 0, base = 0.84 } = {}) {
   const material = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, fog: true });
-  material.customProgramCacheKey = () => "billboard-sway-v1";
+  material.customProgramCacheKey = () => "billboard-sway-v2";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = windUniforms.uTime;
+    shader.uniforms.uTint = windUniforms.uTint;
     shader.uniforms.uSway = { value: sway };
     shader.uniforms.uBase = { value: base };
     shader.vertexShader = shader.vertexShader
@@ -69,11 +91,11 @@ export function swayMaterial(map, { sway = 0, base = 0.84 } = {}) {
         transformed.x += gust * uSway * vHeight * vHeight;`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uBase;\nvarying float vHeight;")
+      .replace("#include <common>", "#include <common>\nuniform float uBase;\nuniform vec3 uTint;\nvarying float vHeight;")
       .replace(
         "#include <map_fragment>",
         `#include <map_fragment>
-        diffuseColor.rgb *= mix(uBase, 1.0, smoothstep(0.0, 0.65, vHeight));`,
+        diffuseColor.rgb *= mix(uBase, 1.0, smoothstep(0.0, 0.65, vHeight)) * uTint;`,
       );
   };
   return material;

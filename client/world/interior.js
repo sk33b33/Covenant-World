@@ -323,7 +323,7 @@ export function buildInterior({ terrainData, bundle, config, themeKey, tileToPix
   const glowLayer = createGlowLayer(glows);
   if (glowLayer) {
     group.add(glowLayer.object);
-    updaters.push((now) => glowLayer.update(now));
+    updaters.push((now, dt, focus, env) => glowLayer.update(now, env));
   }
 
   return {
@@ -332,8 +332,8 @@ export function buildInterior({ terrainData, bundle, config, themeKey, tileToPix
     groundTexture,
     width,
     height,
-    update(now, dt, focus) {
-      for (const update of updaters) update(now, dt, focus);
+    update(now, dt, focus, env) {
+      for (const update of updaters) update(now, dt, focus, env);
     },
   };
 }

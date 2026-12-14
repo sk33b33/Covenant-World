@@ -1,5 +1,7 @@
 import * as THREE from "three";
-import { billboardPoint, frameTexture, setBillboardOrientation, windUniforms } from "./world/billboards.js";
+import { billboardPoint, frameTexture, registerTinted, setBillboardOrientation, setLightTint, windUniforms } from "./world/billboards.js";
+import { INTERIOR_ENV, clockText, sampleEnvironment } from "./world/daynight.js";
+import { createPostFX } from "./world/postfx.js";
 import { buildZone } from "./world/zone.js";
 import { buildInterior } from "./world/interior.js";
 
@@ -15,6 +17,7 @@ const trackerEl = document.getElementById("tracker");
 const journalEl = document.getElementById("journal");
 const toastEl = document.getElementById("toast");
 const coinsEl = document.getElementById("coins");
+const clockEl = document.getElementById("clock");
 
 // The HTML-declared size is the game's logical viewport — captured before
 // three.js's renderer touches the canvas's width/height attributes (it sets
@@ -125,6 +128,47 @@ camera.position.copy(CAMERA_OFFSET);
 camera.lookAt(0, 0, 0);
 camera.updateMatrixWorld();
 setBillboardOrientation(camera);
+
+// ?time=0.5 pins the hour (0 = midnight, 0.5 = noon); ?fx=0 skips post-processing.
+const fixedTime = params.has("time") ? Math.min(0.9999, Math.max(0, Number(params.get("time")) || 0)) : null;
+// The finish (bloom, tilt-shift, grade) costs real GPU time. It starts on, and
+// if the first couple of seconds run too slowly it turns itself off for good
+// on this browser, so a weak machine still gets a smooth game. ?fx=1 forces it
+// on regardless (for screenshots and testing).
+const fxChoice = params.get("fx");
+const fxRemembered = (() => {
+  try {
+    return localStorage.getItem("covenant-world:fx") === "off";
+  } catch {
+    return false;
+  }
+})();
+let postfx =
+  fxChoice === "0" || (fxChoice !== "1" && fxRemembered)
+    ? null
+    : createPostFX({ renderer, scene, baseScene, camera, width: VIEW_W, height: VIEW_H });
+const fxWatch = { frames: 0, total: 0, active: fxChoice !== "1" && fxChoice !== "0" && !!postfx };
+
+/** Called every frame with its real duration; drops the finish if it is clearly too slow. */
+function watchFrameCost(ms) {
+  if (!fxWatch.active || !postfx) return;
+  fxWatch.frames++;
+  // Skip the first frames (shader compiles, texture uploads), then average a window.
+  if (fxWatch.frames <= 40) return;
+  fxWatch.total += Math.min(ms, 100); // a hidden tab produces one huge frame; that is not slowness
+  if (fxWatch.frames < 40 + 90) return;
+  fxWatch.active = false;
+  if (fxWatch.total / 90 > 45) {
+    postfx = null;
+    renderer.autoClear = true;
+    console.info("covenant-world: post-processing turned off (running slowly); add ?fx=1 to force it on");
+    try {
+      localStorage.setItem("covenant-world:fx", "off");
+    } catch {
+      // Not remembered; it will re-test next visit.
+    }
+  }
+}
 
 function updateCamera(selfEntry) {
   const focusX = selfEntry ? selfEntry.x : 0;
@@ -255,8 +299,10 @@ function tileAt(tx, ty) {
   return "grass";
 }
 
+// Characters, villagers and animals are unlit sprites, so they follow the time
+// of day through a shared tint instead (see world/daynight.js).
 function billboardMaterial(img, frame, sheetSize) {
-  return new THREE.SpriteMaterial({ map: frameTexture(img, frame, sheetSize), alphaTest: 0.5 });
+  return registerTinted(new THREE.SpriteMaterial({ map: frameTexture(img, frame, sheetSize), alphaTest: 0.5 }));
 }
 
 // A soft round smudge, reused (tinted and scaled) for every ground-contact
@@ -320,6 +366,28 @@ function makeRingMesh(color) {
 // per frame, unlike the old immediate-mode 2D canvas draw.
 
 let zoneScene = null;
+let currentTheme = "light";
+let lastTint = new THREE.Color(-1, -1, -1);
+const themeBackground = new THREE.Color();
+
+/** Light the world for the hour: sun, ambient, sky colour, and the tint on unlit sprites. */
+function applyEnvironment(env, interior) {
+  if (!interior) {
+    ambientLight.color.copy(env.ambColor);
+    ambientLight.intensity = (THEME_AMBIENT[currentTheme] ?? 0.8) * env.ambK;
+    sunLight.color.copy(env.sunColor);
+    sunLight.intensity = env.sunK;
+    sunLight.position.copy(sunLight.target.position).addScaledVector(env.sunDir, 520);
+    scene.background?.copy(themeBackground).multiplyScalar(env.sky);
+    if (scene.fog) scene.fog.color.copy(scene.background);
+  }
+  // Only touch every sprite's material when the tint has actually moved.
+  const t = env.tint;
+  if (Math.abs(t.r - lastTint.r) + Math.abs(t.g - lastTint.g) + Math.abs(t.b - lastTint.b) > 0.004) {
+    lastTint.copy(t);
+    setLightTint(t);
+  }
+}
 
 function clearZoneScene() {
   if (!zoneScene) return;
@@ -377,7 +445,9 @@ function buildZoneScene(terrainData, bundle, themeKey) {
   scene.add(zone.group);
   renderer.autoClear = true;
   ambientLight.intensity = THEME_AMBIENT[themeKey] ?? 0.8;
-  scene.background = new THREE.Color(THEME_BACKGROUNDS[themeKey] ?? THEME_BACKGROUNDS.light);
+  currentTheme = themeKey;
+  themeBackground.set(THEME_BACKGROUNDS[themeKey] ?? THEME_BACKGROUNDS.light);
+  scene.background = themeBackground.clone();
   scene.fog = new THREE.Fog(scene.background.getHex(), 420, 1500);
   sunLight.target.position.set(zone.width / 2, 0, zone.height / 2);
 
@@ -401,6 +471,7 @@ function buildInteriorScene(terrainData, bundle, themeKey) {
   baseScene.add(interior.base);
   scene.add(interior.group);
   // The base pass paints the background; the second pass must not clear it.
+  currentTheme = themeKey;
   scene.background = null;
   scene.fog = null;
 
@@ -743,6 +814,7 @@ function sendInputIfChanged() {
 let previousFrame = performance.now();
 
 function frame(now) {
+  watchFrameCost(now - previousFrame);
   const delta = Math.min((now - previousFrame) / 1000, 0.1);
   previousFrame = now;
 
@@ -892,6 +964,9 @@ function updateCharacter3D(entry, sessionId, now) {
   const dir = entry.dir ?? "down";
   const dirSet = characterMaterials[dir] ?? characterMaterials.down;
   const pose = !entry.moving ? "idle" : Math.sin(entry.phase) >= 0 ? "walk1" : "walk2";
+  // A little puff of whatever they're walking on, at each footfall.
+  if (pose !== "idle" && pose !== entry.lastPose && !zoneScene?.interior) emitPuff(entry.x, entry.y);
+  entry.lastPose = pose;
   const def = dirSet[pose];
   if (entry.sprite3D.material !== def.material) entry.sprite3D.material = def.material;
   entry.sprite3D.scale.set(def.w * (1 / squash), def.h * squash, 1);
@@ -911,6 +986,50 @@ function updateCharacter3D(entry, sessionId, now) {
   entry.label.style.top = `${screen.y}px`;
   entry.label.style.display = screen.behind ? "none" : "block";
   if (entry.label.textContent !== entry.name) entry.label.textContent = entry.name ?? "";
+}
+
+// ---------------------------------------------------------------- footsteps
+// A small pool of fading puffs. What colour they are depends on the ground:
+// grass flecks, sand and dust, a splash by the water.
+const PUFF_COLOURS = { grass: 0xc4e890, flowers: 0xe8f0b8, path: 0xe0cc9c, sand: 0xfff0c8, water: 0xe8f6ff };
+const puffs = Array.from({ length: 28 }, () => {
+  const material = new THREE.SpriteMaterial({ map: SHADOW_TEXTURE, transparent: true, opacity: 0, depthWrite: false });
+  const sprite = new THREE.Sprite(material);
+  sprite.visible = false;
+  scene.add(sprite);
+  return { sprite, material, age: 1, life: 1, vx: 0, vz: 0 };
+});
+let nextPuff = 0;
+
+function emitPuff(x, z) {
+  const kind = tileAt(Math.floor(x / config.tileSize), Math.floor(z / config.tileSize));
+  const puff = puffs[nextPuff++ % puffs.length];
+  puff.material.color.set(PUFF_COLOURS[kind] ?? 0xb8a890);
+  puff.sprite.position.set(x + (Math.random() - 0.5) * 6, 2, z + 5);
+  puff.age = 0;
+  puff.life = 0.45 + Math.random() * 0.2;
+  puff.vx = (Math.random() - 0.5) * 16;
+  puff.vz = (Math.random() - 0.5) * 8;
+  puff.sprite.visible = true;
+}
+
+function updatePuffs(dt) {
+  for (const puff of puffs) {
+    if (!puff.sprite.visible) continue;
+    puff.age += dt;
+    const k = puff.age / puff.life;
+    if (k >= 1) {
+      puff.sprite.visible = false;
+      continue;
+    }
+    puff.sprite.position.x += puff.vx * dt;
+    puff.sprite.position.z += puff.vz * dt;
+    const size = 9 + k * 15;
+    // Sprites lean back with the camera, so lift each by half its height to sit on the ground.
+    puff.sprite.position.y = size * 0.5 + 1 + k * 6;
+    puff.sprite.scale.set(size, size, 1);
+    puff.material.opacity = 0.75 * (1 - k * k);
+  }
 }
 
 // ---------------------------------------------------------------- animals
@@ -1222,9 +1341,17 @@ function draw(now) {
   lastDraw = now;
   windUniforms.uTime.value = now / 1000;
 
+  const interior = !!zoneScene.interior;
+  const env = interior ? INTERIOR_ENV : sampleEnvironment(fixedTime ?? Date.now(), currentTheme);
+  applyEnvironment(env, interior);
+  postfx?.setNight(interior ? 0.3 : env.night);
+  postfx?.setInterior(interior);
+  clockEl.textContent = interior ? "" : `${env.night > 0.55 ? "☾" : "☀"} ${clockText(env.phase)}`;
+
   const self = rendered.get(room?.sessionId);
   updateCamera(self);
-  zoneScene.update(now, dt, { x: self?.x ?? zoneScene.width / 2, z: self?.y ?? zoneScene.height / 2 });
+  zoneScene.update(now, dt, { x: self?.x ?? zoneScene.width / 2, z: self?.y ?? zoneScene.height / 2 }, env);
+  updatePuffs(dt);
   updateAnimals(now);
   updateNpcs(now);
   updateQuestItems(now);
@@ -1238,7 +1365,9 @@ function draw(now) {
     label.style.display = screen.behind ? "none" : "block";
   }
 
-  if (zoneScene.interior) {
+  if (postfx) {
+    postfx.render();
+  } else if (zoneScene.interior) {
     // Room first, then everything standing in it over the top — see interior.js.
     renderer.autoClear = false;
     renderer.render(baseScene, camera);
